@@ -1,9 +1,9 @@
 """System Maintenance & Factory Reset API — /api/v1/system"""
 import logging
 from datetime import datetime, timezone
-from typing import Optional, Literal
+from typing import Optional, Literal, Dict, Any
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from pydantic import BaseModel, Field
@@ -14,6 +14,7 @@ from src.models.user import RoleEnum, User
 from src.models.audit import AuditLog
 from src.core.notifications import NotificationService
 from src.core.config import settings
+from src.core.backup_service import BackupService, get_telegram_target_chat
 
 router = APIRouter()
 logger = logging.getLogger("vetecura.system")
@@ -197,4 +198,227 @@ async def factory_reset_system(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Factory reset operation failed: {str(e)}"
+        )
+
+
+# =====================================================================
+# Database Backup & Restore Endpoints (Owner Only)
+# =====================================================================
+
+class BackupStatusResponse(BaseModel):
+    status: str
+    auto_daily_schedule: str
+    telegram_target_chat: str
+    db_stats: Dict[str, Any]
+    last_audit_event: Optional[Dict[str, Any]] = None
+
+
+class TriggerBackupResponse(BaseModel):
+    status: str
+    message: str
+    filename: str
+    size_kb: float
+    sha256: str
+    timestamp: str
+    method: str
+    telegram_delivered: bool
+
+
+@router.get("/backup/status", response_model=BackupStatusResponse)
+async def get_backup_status(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role([RoleEnum.owner])),
+):
+    """Get status of automated daily backup and database statistics."""
+    stats = {}
+    try:
+        p_cnt = (await db.execute(text("SELECT COUNT(*) FROM products"))).scalar() or 0
+        s_cnt = (await db.execute(text("SELECT COUNT(*) FROM suppliers"))).scalar() or 0
+        po_cnt = (await db.execute(text("SELECT COUNT(*) FROM purchase_orders"))).scalar() or 0
+        so_cnt = (await db.execute(text("SELECT COUNT(*) FROM sales_orders"))).scalar() or 0
+        scan_cnt = (await db.execute(text("SELECT COUNT(*) FROM scan_events"))).scalar() or 0
+        stats = {
+            "products": p_cnt,
+            "suppliers": s_cnt,
+            "purchase_orders": po_cnt,
+            "sales_orders": so_cnt,
+            "scan_events": scan_cnt,
+        }
+    except Exception as e:
+        logger.warning(f"Error fetching stats for backup status: {e}")
+
+    # Fetch last backup audit log
+    last_audit = None
+    try:
+        res = await db.execute(
+            text("SELECT action, changes, timestamp FROM audit_logs WHERE action IN ('system_daily_backup', 'system_manual_backup', 'system_database_restore') ORDER BY timestamp DESC LIMIT 1")
+        )
+        row = res.mappings().first()
+        if row:
+            last_audit = {
+                "action": row["action"],
+                "changes": row["changes"],
+                "timestamp": str(row["timestamp"]),
+            }
+    except Exception:
+        pass
+
+    return BackupStatusResponse(
+        status="active",
+        auto_daily_schedule="Every 24h at 02:00 AM IST (Automated Telegram Dispatch)",
+        telegram_target_chat=get_telegram_target_chat(),
+        db_stats=stats,
+        last_audit_event=last_audit,
+    )
+
+
+@router.post("/backup/trigger", response_model=TriggerBackupResponse)
+async def trigger_manual_backup(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role([RoleEnum.owner])),
+):
+    """
+    Take an immediate database snapshot, compress it (.sql.gz),
+    and dispatch it directly to Telegram Security/Backup channel.
+    """
+    try:
+        backup = await BackupService.dump_database(db=db)
+        
+        # Send to Telegram
+        delivered = await BackupService.send_to_telegram(
+            backup_result=backup,
+            trigger_source="Manual Web Admin Trigger",
+            triggered_by=current_user.email,
+        )
+
+        # Record in AuditLog
+        now = datetime.now(timezone.utc)
+        audit = AuditLog(
+            user_id=current_user.id,
+            action="system_manual_backup",
+            entity_type="system",
+            entity_id="00000000-0000-0000-0000-000000000000",
+            changes={
+                "action": "MANUAL_BACKUP",
+                "filename": backup["filename"],
+                "size_kb": backup["size_kb"],
+                "sha256": backup["sha256"],
+                "telegram_delivered": delivered,
+                "executed_by": current_user.email,
+            },
+            previous_hash="0" * 64,
+            timestamp=now,
+        )
+        audit.current_hash = audit.calculate_hash()
+        db.add(audit)
+        await db.commit()
+
+        return TriggerBackupResponse(
+            status="success",
+            message=f"Backup snapshot created successfully! {'Delivered to Telegram.' if delivered else 'Created, but check Telegram connection.'}",
+            filename=backup["filename"],
+            size_kb=backup["size_kb"],
+            sha256=backup["sha256"],
+            timestamp=backup["timestamp"],
+            method=backup["method"],
+            telegram_delivered=delivered,
+        )
+    except Exception as e:
+        logger.error(f"Manual backup failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Backup generation failed: {str(e)}"
+        )
+
+
+@router.get("/backup/download")
+async def download_backup_file(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role([RoleEnum.owner])),
+):
+    """Download a live compressed (.sql.gz) snapshot directly to the browser."""
+    try:
+        backup = await BackupService.dump_database(db=db)
+        return Response(
+            content=backup["data"],
+            media_type="application/gzip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{backup["filename"]}"',
+                "Content-Length": str(len(backup["data"])),
+                "X-Backup-SHA256": backup["sha256"],
+            }
+        )
+    except Exception as e:
+        logger.error(f"Backup download failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Backup download generation failed: {str(e)}"
+        )
+
+
+@router.post("/backup/restore")
+async def restore_database_snapshot(
+    file: UploadFile = File(..., description="Backup file (.sql or .sql.gz)"),
+    confirmation_phrase: str = Form(..., description="Must type 'CONFIRM-RESTORE'"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role([RoleEnum.owner])),
+):
+    """
+    Restore system database from an uploaded .sql or .sql.gz snapshot file.
+    Restricted strictly to 'owner' role.
+    Requires typing 'CONFIRM-RESTORE'.
+    """
+    clean_phrase = confirmation_phrase.strip().upper()
+    if clean_phrase != "CONFIRM-RESTORE":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid confirmation phrase. You must type 'CONFIRM-RESTORE' to proceed."
+        )
+
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty."
+        )
+
+    logger.warning(
+        f"🚨 DATABASE RESTORE INITIATED by {current_user.email} with file {file.filename} ({len(file_bytes)} bytes)"
+    )
+
+    try:
+        result = await BackupService.restore_database(
+            file_bytes=file_bytes,
+            filename=file.filename or "uploaded_backup.sql.gz",
+            db=db,
+            executed_by_email=current_user.email,
+        )
+
+        # Enqueue urgent Telegram security notification
+        try:
+            await NotificationService.enqueue(
+                db=db,
+                topic="security_audit",
+                message=(
+                    f"⚠️ [DATABASE RESTORE EXECUTED]\n\n"
+                    f"👤 Admin: {current_user.email}\n"
+                    f"📁 Backup File: {file.filename}\n"
+                    f"⚙️ Method: {result.get('method')}\n"
+                    f"🕒 Time: {result.get('timestamp')}\n"
+                    f"✅ Database has been restored from backup snapshot."
+                ),
+                entity_type="system",
+                entity_id="00000000-0000-0000-0000-000000000000",
+            )
+            await db.commit()
+        except Exception as e:
+            logger.warning(f"Could not enqueue restore notification: {e}")
+
+        return result
+
+    except Exception as e:
+        logger.error(f"Database restore failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database restore failed: {str(e)}"
         )

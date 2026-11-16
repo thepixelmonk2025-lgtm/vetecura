@@ -26,6 +26,7 @@ import { ConfirmAuditModal, ConfirmAuditModalProps } from "../components/modals/
 import { EditEntityModal, EditableEntityType } from "../components/modals/EditEntityModal";
 import { BulkImportModal } from "../components/modals/BulkImportModal";
 import { FactoryResetModal } from "../components/modals/FactoryResetModal";
+import { DatabaseRestoreModal } from "../components/modals/DatabaseRestoreModal";
 
 import {
   NavTab,
@@ -80,6 +81,7 @@ export default function WebAdminDashboard() {
   const [cycleCountPreselectedRack, setCycleCountPreselectedRack] = useState<string | undefined>(undefined);
   const [isVerifyLedgerOpen, setIsVerifyLedgerOpen] = useState(false);
   const [isFactoryResetOpen, setIsFactoryResetOpen] = useState(false);
+  const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false);
   const [bulkImportModal, setBulkImportModal] = useState<{
@@ -1452,11 +1454,13 @@ export default function WebAdminDashboard() {
             <UserManagementView
               systemUsers={systemUsers}
               userRole={userRole}
+              authToken={authToken}
               onCreateUser={handleCreateSystemUser}
               onUpdateUser={handleUpdateSystemUser}
               onDeleteUser={handleDeleteSystemUser}
               onToggleStatus={handleToggleUserStatus}
               onOpenFactoryReset={() => setIsFactoryResetOpen(true)}
+              onOpenDatabaseRestore={() => setIsRestoreModalOpen(true)}
             />
           )}
         </main>
@@ -1570,6 +1574,17 @@ export default function WebAdminDashboard() {
       <FactoryResetModal
         isOpen={isFactoryResetOpen}
         onClose={() => setIsFactoryResetOpen(false)}
+        authToken={authToken}
+        onSuccess={() => {
+          if (authToken) {
+            loadCoreData(authToken);
+          }
+        }}
+      />
+
+      <DatabaseRestoreModal
+        isOpen={isRestoreModalOpen}
+        onClose={() => setIsRestoreModalOpen(false)}
         authToken={authToken}
         onSuccess={() => {
           if (authToken) {
