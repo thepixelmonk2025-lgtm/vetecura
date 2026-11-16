@@ -98,10 +98,11 @@ app.include_router(returns.router, prefix=f"{settings.API_V1_STR}/returns", tags
 app.include_router(cycle_counts.router, prefix=f"{settings.API_V1_STR}/cycle-counts", tags=["cycle-counts"])
 
 # Phase 5: Alerts & Analytics
-from src.api.routers import notifications, reports, users
+from src.api.routers import notifications, reports, users, system
 app.include_router(notifications.router, prefix=f"{settings.API_V1_STR}/notifications", tags=["notifications"])
 app.include_router(reports.router, prefix=f"{settings.API_V1_STR}/reports", tags=["reports"])
 app.include_router(users.router, prefix=f"{settings.API_V1_STR}/users", tags=["users"])
+app.include_router(system.router, prefix=f"{settings.API_V1_STR}/system", tags=["system"])
 
 
 

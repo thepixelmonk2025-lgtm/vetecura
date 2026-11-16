@@ -25,6 +25,7 @@ import { CreateProductModal, ProductCreationData } from "../components/modals/Cr
 import { ConfirmAuditModal, ConfirmAuditModalProps } from "../components/modals/ConfirmAuditModal";
 import { EditEntityModal, EditableEntityType } from "../components/modals/EditEntityModal";
 import { BulkImportModal } from "../components/modals/BulkImportModal";
+import { FactoryResetModal } from "../components/modals/FactoryResetModal";
 
 import {
   NavTab,
@@ -78,6 +79,7 @@ export default function WebAdminDashboard() {
   const [isCycleCountOpen, setIsCycleCountOpen] = useState(false);
   const [cycleCountPreselectedRack, setCycleCountPreselectedRack] = useState<string | undefined>(undefined);
   const [isVerifyLedgerOpen, setIsVerifyLedgerOpen] = useState(false);
+  const [isFactoryResetOpen, setIsFactoryResetOpen] = useState(false);
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false);
   const [bulkImportModal, setBulkImportModal] = useState<{
@@ -1449,10 +1451,12 @@ export default function WebAdminDashboard() {
           {activeTab === "users" && (
             <UserManagementView
               systemUsers={systemUsers}
+              userRole={userRole}
               onCreateUser={handleCreateSystemUser}
               onUpdateUser={handleUpdateSystemUser}
               onDeleteUser={handleDeleteSystemUser}
               onToggleStatus={handleToggleUserStatus}
+              onOpenFactoryReset={() => setIsFactoryResetOpen(true)}
             />
           )}
         </main>
@@ -1561,6 +1565,17 @@ export default function WebAdminDashboard() {
         onSave={editModal.onSave}
         products={products}
         suppliers={suppliers}
+      />
+
+      <FactoryResetModal
+        isOpen={isFactoryResetOpen}
+        onClose={() => setIsFactoryResetOpen(false)}
+        authToken={authToken}
+        onSuccess={() => {
+          if (authToken) {
+            loadCoreData(authToken);
+          }
+        }}
       />
     </div>
   );

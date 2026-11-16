@@ -11,6 +11,8 @@ import {
   UserPlus,
   Power,
   X,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 
 import { CustomSelect } from "../CustomSelect";
@@ -43,6 +45,8 @@ interface UserManagementViewProps {
   onCreateUser?: (data: any) => Promise<boolean>;
   onUpdateUser?: (id: string, data: any) => Promise<boolean>;
   onDeleteUser?: (id: string) => Promise<boolean>;
+  userRole?: string;
+  onOpenFactoryReset?: () => void;
 }
 
 export const UserManagementView: React.FC<UserManagementViewProps> = ({
@@ -51,6 +55,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onUpdateUser,
   onDeleteUser,
   onToggleStatus,
+  userRole,
+  onOpenFactoryReset,
 }) => {
   const [users, setUsers] = React.useState<SystemUser[]>(
     systemUsers.length > 0 ? systemUsers : []
@@ -260,6 +266,40 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Danger Zone: Factory Reset (Owner Only) */}
+      {onOpenFactoryReset && (!userRole || userRole === "owner") && (
+        <div className="mt-8 border border-rose-200 bg-rose-50/60 rounded-3xl p-6 sm:p-7 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+            <div className="flex items-start gap-4">
+              <div className="p-3 bg-rose-100 text-rose-700 rounded-2xl shrink-0 mt-0.5">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h4 className="text-sm font-black text-rose-950 uppercase tracking-wider">
+                    Danger Zone: Factory Reset (Production Cutover)
+                  </h4>
+                  <span className="text-[10px] uppercase font-black tracking-widest px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                    Owner Admin Only
+                  </span>
+                </div>
+                <p className="text-xs text-rose-700 max-w-2xl leading-relaxed">
+                  Clear test orders, mock barcode scans, inventory ledgers, or test catalog items to start from clean zero for official production launch. Requires manual confirmation code verification.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenFactoryReset}
+              className="px-5 py-3 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white text-xs font-black rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Factory Reset System
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add User Modal */}
       {isAddUserOpen && (
