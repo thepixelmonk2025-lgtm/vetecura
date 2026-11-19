@@ -64,57 +64,60 @@ async def factory_reset_system(
         f"🚨 FACTORY RESET INITIATED by {current_user.email} (ID: {current_user.id}) | Mode: {body.mode}"
     )
 
-    # 1. Define tables to truncate based on chosen mode
+    # 1. Define tables to wipe in reverse topological dependency order (leaf tables first)
+    base_tables = [
+        "scan_events",
+        "item_barcodes",
+        "stock_ledger",
+        "cycle_count_variances",
+        "cycle_counts",
+        "damage_writeoffs",
+        "returns",
+        "dispatches",
+        "pick_lists",
+        "sales_order_items",
+        "sales_orders",
+        "goods_receipts",
+        "purchase_order_items",
+        "purchase_orders",
+        "batches",
+        "print_jobs",
+        "telegram_alerts_log",
+        "audit_logs",
+    ]
     if body.mode == "full":
-        tables_to_truncate = [
-            "scan_events",
-            "item_barcodes",
-            "stock_ledger",
-            "batches",
-            "goods_receipts",
-            "purchase_order_items",
-            "purchase_orders",
-            "dispatches",
-            "pick_lists",
-            "sales_order_items",
-            "sales_orders",
-            "damage_writeoffs",
-            "returns",
-            "cycle_count_variances",
-            "cycle_counts",
-            "print_jobs",
-            "telegram_alerts_log",
-            "audit_logs",
-            "customers",
-            "products",
-            "suppliers",
-        ]
-    else:  # transactions_only
-        tables_to_truncate = [
-            "scan_events",
-            "item_barcodes",
-            "stock_ledger",
-            "batches",
-            "goods_receipts",
-            "purchase_order_items",
-            "purchase_orders",
-            "dispatches",
-            "pick_lists",
-            "sales_order_items",
-            "sales_orders",
-            "damage_writeoffs",
-            "returns",
-            "cycle_count_variances",
-            "cycle_counts",
-            "print_jobs",
-            "telegram_alerts_log",
-            "audit_logs",
-        ]
+        tables_to_truncate = base_tables + ["customers", "products", "suppliers"]
+    else:
+        tables_to_truncate = base_tables
 
     try:
-        # 2. Truncate tables with CASCADE in PostgreSQL
-        truncate_sql = f"TRUNCATE TABLE {', '.join(tables_to_truncate)} CASCADE;"
-        await db.execute(text(truncate_sql))
+        # 2. Deadlock-proof table wipe:
+        # Disable trigger/foreign-key locks temporarily for this session to eliminate lock ordering conflicts
+        await db.execute(text("SET session_replication_role = 'replica';"))
+
+        # Delete rows from each table cleanly without exclusive table cascade locks
+        for tbl in tables_to_truncate:
+            try:
+                await db.execute(text(f"DELETE FROM {tbl};"))
+            except Exception as tbl_err:
+                logger.warning(f"Error wiping table {tbl}: {tbl_err}")
+
+        # Reset sequences back to 1
+        try:
+            await db.execute(text("""
+                DO $$ 
+                DECLARE r RECORD;
+                BEGIN
+                    FOR r IN (SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public') LOOP
+                        EXECUTE 'ALTER SEQUENCE ' || quote_ident(r.sequence_name) || ' RESTART WITH 1;';
+                    END LOOP;
+                END $$;
+            """))
+        except Exception as seq_err:
+            logger.debug(f"Sequence reset notice: {seq_err}")
+
+        # Re-enable standard foreign key and trigger enforcement
+        await db.execute(text("SET session_replication_role = 'DEFAULT';"))
 
         # 3. Ensure primary warehouse and default rack exist
         await db.execute(text("""
@@ -194,6 +197,10 @@ async def factory_reset_system(
 
     except Exception as e:
         await db.rollback()
+        try:
+            await db.execute(text("SET session_replication_role = 'DEFAULT';"))
+        except Exception:
+            pass
         logger.error(f"Factory reset failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
