@@ -478,18 +478,20 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: 12.5mm;
-        margin: 1mm 0 0.5mm 0;
+        height: 13.5mm;
+        margin: 0.5mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
+        background: #ffffff;
       }
       .line-barcode-label .line-barcode-img {
         width: 100%;
         height: 100%;
-        object-fit: fill;
+        object-fit: contain;
         display: block;
+        image-rendering: crisp-edges;
         image-rendering: pixelated;
       }
       .line-barcode-label .barcode-num-center {
@@ -667,18 +669,20 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: 10.5mm;
+        height: 12mm;
         margin: 0.5mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
+        background: #ffffff;
       }
       .line-barcode-label .line-barcode-img {
         width: 100%;
         height: 100%;
-        object-fit: fill;
+        object-fit: contain;
         display: block;
+        image-rendering: crisp-edges;
         image-rendering: pixelated;
       }
       .line-barcode-label .barcode-num-center {
@@ -1129,7 +1133,7 @@ export default function LabelPreviewer({
                     <img
                       src={generateCode128DataUrl(barcodeVal || "VET-SAMPLE-0001", 70)}
                       alt="Line Barcode"
-                      className="w-full h-full object-fill"
+                      className="w-full h-full object-contain"
                     />
                   </div>
                   <p className="text-xs font-black tracking-wider uppercase font-mono text-slate-900">

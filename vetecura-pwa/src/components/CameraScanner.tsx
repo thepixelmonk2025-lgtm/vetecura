@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import type { IScannerControls } from '@zxing/browser';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Zap, CheckCircle2 } from 'lucide-react';
 
 interface CameraScannerProps {
@@ -36,7 +37,22 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
 
   useEffect(() => {
     isSingleLockedRef.current = false;
-    const codeReader = new BrowserMultiFormatReader();
+
+    // Explicitly configure barcode hints for high-speed Line Barcode (Code 128) & QR scanning
+    const hints = new Map<DecodeHintType, any>();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+      BarcodeFormat.CODE_128,
+      BarcodeFormat.QR_CODE,
+      BarcodeFormat.CODE_39,
+      BarcodeFormat.EAN_13,
+      BarcodeFormat.EAN_8,
+      BarcodeFormat.UPC_A,
+    ]);
+    hints.set(DecodeHintType.TRY_HARDER, true);
+
+    const codeReader = new BrowserMultiFormatReader(hints, {
+      delayBetweenScanAttempts: 60,
+    });
 
     async function startCamera() {
       try {
@@ -53,45 +69,65 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
           return;
         }
 
-        activeControlsRef.current = await codeReader.decodeFromVideoDevice(
-          undefined,
-          videoRef.current,
-          (result, _err) => {
-            if (result) {
-              const text = result.getText()?.trim();
-              if (!text) return;
+        const handleScanResult = (result: any, _err: any) => {
+          if (result) {
+            const text = result.getText()?.trim();
+            if (!text) return;
 
-              const now = Date.now();
+            const now = Date.now();
 
-              if (continuousMode) {
-                // Continuous Auto-Scan Mode:
-                // Ignore if it's the exact same code scanned within 1200ms
-                if (lastScannedTextRef.current === text && now - lastScannedTimeRef.current < 1200) {
-                  return;
+            if (continuousMode) {
+              // Continuous Auto-Scan Mode:
+              // Ignore if it's the exact same code scanned within 1200ms
+              if (lastScannedTextRef.current === text && now - lastScannedTimeRef.current < 1200) {
+                return;
+              }
+
+              lastScannedTextRef.current = text;
+              lastScannedTimeRef.current = now;
+
+              // Visual flash on viewfinder
+              setScanFlash(true);
+              setTimeout(() => setScanFlash(false), 250);
+
+              onScan(text);
+            } else {
+              // Single-Scan Mode: Stop camera on first scan
+              if (!isSingleLockedRef.current) {
+                isSingleLockedRef.current = true;
+                if (activeControlsRef.current) {
+                  activeControlsRef.current.stop();
+                  activeControlsRef.current = null;
                 }
-
-                lastScannedTextRef.current = text;
-                lastScannedTimeRef.current = now;
-
-                // Visual flash on viewfinder
-                setScanFlash(true);
-                setTimeout(() => setScanFlash(false), 250);
-
                 onScan(text);
-              } else {
-                // Single-Scan Mode: Stop camera on first scan
-                if (!isSingleLockedRef.current) {
-                  isSingleLockedRef.current = true;
-                  if (activeControlsRef.current) {
-                    activeControlsRef.current.stop();
-                    activeControlsRef.current = null;
-                  }
-                  onScan(text);
-                }
               }
             }
           }
-        );
+        };
+
+        // Try high-resolution back camera with continuous focus for 1D line barcodes
+        const cameraConstraints: MediaStreamConstraints = {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920, min: 1280 },
+            height: { ideal: 1080, min: 720 },
+          },
+        };
+
+        try {
+          activeControlsRef.current = await codeReader.decodeFromConstraints(
+            cameraConstraints,
+            videoRef.current,
+            handleScanResult
+          );
+        } catch {
+          // Fallback to standard video device if high-res constraints fail
+          activeControlsRef.current = await codeReader.decodeFromVideoDevice(
+            undefined,
+            videoRef.current,
+            handleScanResult
+          );
+        }
 
         // Check torch support
         try {
@@ -199,10 +235,13 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
             )}
 
             {/* Viewfinder Target Overlay */}
-            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-              <div className="relative w-64 h-48 border-2 border-dashed border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] flex items-center justify-center">
+            <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center">
+              <div className="relative w-[85%] max-w-[320px] h-40 border-2 border-dashed border-emerald-400/90 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] flex items-center justify-center">
                 <div className="w-full h-0.5 bg-rose-500 shadow-[0_0_8px_#ef4444] animate-pulse" />
               </div>
+              <p className="mt-2 text-[11px] text-white/80 font-medium bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">
+                Align 1D barcode or QR code inside box
+              </p>
             </div>
 
             {/* Bottom Controls Bar */}
