@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import QRCode from "qrcode";
+import { generateCode128DataUrl } from "./code128";
 import { PurchaseOrderRow, Product } from "./types";
 import {
   Printer,
@@ -251,38 +252,75 @@ export default function LabelPreviewer({
       }
     }
 
-    // Generate all QR data URLs offline in parallel
+    const isLineBarcodePreset = selectedPreset.symbology === "CODE128";
+
+    // Generate either Code 128 Line Barcode or QR data URLs offline in parallel
     const labelItems = await Promise.all(
       stickerDefinitions.map(async (def) => {
-        const qrDataUrl = await handleGenerateQr(def.unitBarcode);
-        return {
-          ...def,
-          qrDataUrl,
-        };
+        if (isLineBarcodePreset) {
+          const barcodeDataUrl = generateCode128DataUrl(def.unitBarcode, 70);
+          return {
+            ...def,
+            barcodeDataUrl,
+            isLineBarcode: true,
+          };
+        } else {
+          const qrDataUrl = await handleGenerateQr(def.unitBarcode);
+          return {
+            ...def,
+            qrDataUrl,
+            isLineBarcode: false,
+          };
+        }
       })
     );
 
     const isA4 = printLayoutMode === "a4_sheet";
 
-    const labelsHtml = labelItems.map((item) => `
-      <div class="label-box">
-        <div class="label-inner">
-          <div class="qr-col">
-            <img src="${item.qrDataUrl}" alt="QR" class="qr-image" />
-          </div>
-          <div class="info-col">
-            <div class="brand">VETECURA IMS</div>
-            <div class="prod-name" title="${item.productName}">${item.productName}</div>
-            <div class="prod-sku">SKU: ${item.sku}</div>
-            <div class="barcode-num">${item.unitBarcode}</div>
-            <div class="footer-meta">
-              <span class="po-num">${poLabel}</span>
-              <span class="index">#${item.itemUnitIndex}/${item.itemTotalQty}</span>
+    const labelsHtml = labelItems.map((item) => {
+      if (item.isLineBarcode) {
+        return `
+          <div class="label-box line-barcode-label">
+            <div class="line-inner">
+              <div class="line-header">
+                <span class="brand">VETECURA IMS</span>
+                <span class="index">#${item.itemUnitIndex}/${item.itemTotalQty}</span>
+              </div>
+              <div class="prod-name" title="${item.productName}">${item.productName}</div>
+              <div class="prod-sku">SKU: ${item.sku}</div>
+              <div class="barcode-graphic-col">
+                <img src="${item.barcodeDataUrl}" alt="Barcode" class="line-barcode-img" />
+              </div>
+              <div class="barcode-num-center">${item.unitBarcode}</div>
+              <div class="line-footer">
+                <span>${poLabel}</span>
+                <span>${currentPO?.supplier || "PharmaCare"}</span>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-    `).join("");
+        `;
+      } else {
+        return `
+          <div class="label-box qr-barcode-label">
+            <div class="label-inner">
+              <div class="qr-col">
+                <img src="${item.qrDataUrl}" alt="QR" class="qr-image" />
+              </div>
+              <div class="info-col">
+                <div class="brand">VETECURA IMS</div>
+                <div class="prod-name" title="${item.productName}">${item.productName}</div>
+                <div class="prod-sku">SKU: ${item.sku}</div>
+                <div class="barcode-num">${item.unitBarcode}</div>
+                <div class="footer-meta">
+                  <span class="po-num">${poLabel}</span>
+                  <span class="index">#${item.itemUnitIndex}/${item.itemTotalQty}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }).join("");
 
     const printWindow = window.open("", "_blank", "width=900,height=800");
     if (!printWindow) {
@@ -418,6 +456,62 @@ export default function LabelPreviewer({
         color: #059669;
         font-weight: 900;
       }
+
+      /* Line Barcode (Supermarket / D-Mart Style) on A4 */
+      .line-barcode-label {
+        padding: 2mm 3mm !important;
+      }
+      .line-barcode-label .line-inner {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+        width: 100%;
+      }
+      .line-barcode-label .line-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 6.5pt;
+        font-weight: 800;
+        line-height: 1;
+      }
+      .line-barcode-label .barcode-graphic-col {
+        width: 100%;
+        height: 12.5mm;
+        margin: 1mm 0 0.5mm 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .line-barcode-label .line-barcode-img {
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        display: block;
+        image-rendering: pixelated;
+      }
+      .line-barcode-label .barcode-num-center {
+        text-align: center;
+        font-family: monospace, Courier, monospace;
+        font-size: 7.5pt;
+        font-weight: 900;
+        letter-spacing: 0.8px;
+        color: #000000;
+        line-height: 1.1;
+      }
+      .line-barcode-label .line-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 6pt;
+        color: #64748b;
+        font-weight: bold;
+        border-top: 0.5px solid #e2e8f0;
+        padding-top: 0.5mm;
+      }
+
       @media print {
         .no-print-bar { display: none !important; }
         .label-box { border: none !important; }
@@ -550,6 +644,61 @@ export default function LabelPreviewer({
         color: #059669;
         font-weight: 900;
       }
+
+      /* Line Barcode (Supermarket / D-Mart Style) on Thermal Roll */
+      .line-barcode-label {
+        padding: 1.5mm 2mm !important;
+        display: block !important;
+      }
+      .line-barcode-label .line-inner {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+        width: 100%;
+      }
+      .line-barcode-label .line-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 5.5pt;
+        font-weight: 900;
+        line-height: 1;
+      }
+      .line-barcode-label .barcode-graphic-col {
+        width: 100%;
+        height: 10.5mm;
+        margin: 0.5mm 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      .line-barcode-label .line-barcode-img {
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        display: block;
+        image-rendering: pixelated;
+      }
+      .line-barcode-label .barcode-num-center {
+        text-align: center;
+        font-family: monospace, Courier, monospace;
+        font-size: 6.5pt;
+        font-weight: 900;
+        letter-spacing: 0.5px;
+        color: #000000;
+        line-height: 1;
+      }
+      .line-barcode-label .line-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 5pt;
+        color: #555555;
+        font-weight: bold;
+      }
+
       @media print {
         .no-print-bar { display: none !important; }
         .label-box { border: none !important; margin: 0 !important; }
@@ -967,20 +1116,29 @@ export default function LabelPreviewer({
                 </div>
               ) : (
                 <div className="space-y-1.5 w-full text-center">
-                  <p className="text-xs font-black tracking-wider uppercase font-mono">{barcodeVal}</p>
-                  <p className="text-[11px] font-black text-slate-900 truncate">
-                    {activePreviewItem?.productName} ({activePreviewItem?.sku})
-                  </p>
-                  <div className="flex justify-center items-center h-10 gap-0.5 w-full bg-white p-1.5 border border-slate-200 rounded">
-                    {code128Bars.map((w, idx) => (
-                      <div
-                        key={idx}
-                        className={idx % 2 === 0 ? "bg-black h-full" : "bg-white h-full"}
-                        style={{ width: `${w * 1.5}px` }}
-                      />
-                    ))}
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
+                    <span className="font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                      SKU: {activePreviewItem?.sku || "GEN"}
+                    </span>
+                    <span>{selectedPoNumber}</span>
                   </div>
-                  <p className="text-[9px] font-bold text-slate-500">Standard Barcode · {selectedPoNumber}</p>
+                  <p className="text-xs font-black text-slate-900 truncate">
+                    {activePreviewItem?.productName}
+                  </p>
+                  <div className="flex justify-center items-center h-12 w-full bg-white p-1 border border-slate-200 rounded overflow-hidden">
+                    <img
+                      src={generateCode128DataUrl(barcodeVal || "VET-SAMPLE-0001", 70)}
+                      alt="Line Barcode"
+                      className="w-full h-full object-fill"
+                    />
+                  </div>
+                  <p className="text-xs font-black tracking-wider uppercase font-mono text-slate-900">
+                    {barcodeVal}
+                  </p>
+                  <div className="flex items-center justify-between text-[9px] text-slate-500 pt-0.5">
+                    <span>{currentPO ? currentPO.supplier : "PharmaCare"}</span>
+                    <span className="font-bold text-emerald-700">Unit 1 of {activePreviewItem?.orderedQty || 1}</span>
+                  </div>
                 </div>
               )}
             </div>
