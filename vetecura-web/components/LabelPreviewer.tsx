@@ -429,10 +429,10 @@ export default function LabelPreviewer({
       .label-box {
         width: 46.5mm;
         height: ${is10 ? "28.2mm" : "23.3mm"};
-        border: 0.5pt dashed #94a3b8; /* Scissor cut guidelines */
-        border-radius: 2mm;
+        border: 0.5pt dashed #cbd5e1; /* Faint cut guidelines: prevents optical camera interference */
+        border-radius: 1.5mm;
         background: #ffffff;
-        padding: 1.5mm 2mm;
+        padding: 1.5mm 1.5mm;
         box-sizing: border-box;
         overflow: hidden;
         break-inside: avoid;
@@ -467,8 +467,9 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: ${is10 ? "17mm" : "13.2mm"};
-        margin: 0.4mm 0;
+        height: ${is10 ? "13.5mm" : "11mm"};
+        padding: 0 1.2mm; /* Clear quiet zone buffer from cut border */
+        margin: 0.5mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -547,9 +548,29 @@ export default function LabelPreviewer({
         display: flex;
         justify-content: space-between;
       }
+      @media screen {
+        body {
+          background: #f1f5f9;
+          padding: 16px;
+        }
+        .sheet-4x6-page {
+          background: #ffffff;
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+          margin-bottom: 24px;
+          border-radius: 4px;
+          zoom: 1.45; /* Magnifies on computer monitor so mobile phone camera scans off-screen effortlessly */
+        }
+      }
       @media print {
         .no-print-bar { display: none !important; }
-        body { margin: 0; padding: 0; }
+        body { margin: 0; padding: 0; background: #ffffff; }
+        .sheet-4x6-page {
+          width: 95.6mm;
+          height: 147mm;
+          margin: 0 auto;
+          box-shadow: none;
+          zoom: 1 !important; /* Exact physical 1:1 paper dimensions */
+        }
       }
     ` : isA4 ? `
       /* A4 STICKER SHEET (3 Columns x 8 Rows = 24 Labels Per A4 Page) */
@@ -938,7 +959,7 @@ export default function LabelPreviewer({
           <div class="no-print-bar">
             <div>
               <strong>Vetecura Barcode Stickers (${totalToPrint} Stickers)</strong>
-              <div style="font-size: 11px; opacity: 0.8;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : isA4 ? "A4 Sticker Sheet (24 Stickers per Page)" : `${selectedPreset.dimensions} Continuous Roll`}</div>
+              <div style="font-size: 11px; opacity: 0.85;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : isA4 ? "A4 Sticker Sheet (24 Stickers per Page)" : `${selectedPreset.dimensions} Continuous Roll`} &bull; Screen preview is magnified for instant mobile scan testing</div>
             </div>
             <button onclick="window.print()">🖨️ Click to Print Stickers</button>
           </div>

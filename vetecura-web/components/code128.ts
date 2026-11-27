@@ -64,8 +64,8 @@ function encodeCode128Symbols(rawText: string): number[] {
 export function generateCode128Svg(text: string, height = 80): string {
   const symbols = encodeCode128Symbols(text);
 
-  // Quiet zones (10 modules minimum per ISO/IEC 15417 Code 128 spec, maximizing bar width)
-  const quietZone = 10;
+  // Quiet zones (12 modules minimum per ISO/IEC 15417 Code 128 spec, maximizing scan reliability)
+  const quietZone = 12;
   let currentX = quietZone;
   const barRects: string[] = [];
 
