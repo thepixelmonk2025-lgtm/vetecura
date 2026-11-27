@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import QRCode from "qrcode";
-import { generateCode128DataUrl } from "./code128";
+import { generateCode128DataUrl, generateCode128Svg } from "./code128";
 import { PurchaseOrderRow, Product } from "./types";
 import {
   Printer,
@@ -175,7 +175,9 @@ export default function LabelPreviewer({
     } else if (currentPO) {
       const cleanPO = currentPO.po_number.replace(/[^A-Za-z0-9]/g, "");
       const cleanSku = activePreviewItem?.cleanSku || "ITEM";
-      activeVal = `VET-${cleanPO}-${cleanSku}-0001`;
+      activeVal = selectedPreset.symbology === "CODE128"
+        ? `VET-${cleanSku}-0001`
+        : `VET-${cleanPO}-${cleanSku}-0001`;
 
       if (selectedItemFilter === "all") {
         const total = resolvedItems.reduce((acc, i) => acc + i.orderedQty, 0);
@@ -191,7 +193,7 @@ export default function LabelPreviewer({
     QRCode.toDataURL(activeVal || "VETECURA", { margin: 0, width: 200 })
       .then((url) => setPreviewQrDataUrl(url))
       .catch((err) => console.error("Error generating QR", err));
-  }, [selectedPoNumber, currentPO?.po_number, selectedItemFilter]);
+  }, [selectedPoNumber, currentPO?.po_number, selectedItemFilter, selectedPreset.code]);
 
   // Generate QR for specific code
   const handleGenerateQr = async (text: string): Promise<string> => {
@@ -237,9 +239,12 @@ export default function LabelPreviewer({
     for (const item of itemsToPrint) {
       const qty = item.orderedQty || 1;
       for (let k = 1; k <= qty; k++) {
+        const isLineBarcodePreset = selectedPreset.symbology === "CODE128";
         const unitBarcode = (selectedPoNumber === "manual")
           ? `${barcodeVal || "VET-MANUAL"}-${String(k).padStart(4, "0")}`
-          : `VET-${cleanPO}-${item.cleanSku}-${String(k).padStart(4, "0")}`;
+          : isLineBarcodePreset
+            ? `VET-${item.cleanSku}-${String(k).padStart(4, "0")}`
+            : `VET-${cleanPO}-${item.cleanSku}-${String(k).padStart(4, "0")}`;
 
         stickerDefinitions.push({
           unitBarcode,
@@ -258,9 +263,11 @@ export default function LabelPreviewer({
     const labelItems = await Promise.all(
       stickerDefinitions.map(async (def) => {
         if (isLineBarcodePreset) {
+          const barcodeSvg = generateCode128Svg(def.unitBarcode, 70);
           const barcodeDataUrl = generateCode128DataUrl(def.unitBarcode, 70);
           return {
             ...def,
+            barcodeSvg,
             barcodeDataUrl,
             isLineBarcode: true,
           };
@@ -289,7 +296,7 @@ export default function LabelPreviewer({
               <div class="prod-name" title="${item.productName}">${item.productName}</div>
               <div class="prod-sku">SKU: ${item.sku}</div>
               <div class="barcode-graphic-col">
-                <img src="${item.barcodeDataUrl}" alt="Barcode" class="line-barcode-img" />
+                ${item.barcodeSvg}
               </div>
               <div class="barcode-num-center">${item.unitBarcode}</div>
               <div class="line-footer">
@@ -478,13 +485,18 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: 13.5mm;
+        height: 14mm;
         margin: 0.5mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         background: #ffffff;
+      }
+      .line-barcode-label .barcode-graphic-col svg {
+        width: 100%;
+        height: 100%;
+        display: block;
       }
       .line-barcode-label .line-barcode-img {
         width: 100%;
@@ -669,13 +681,18 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: 12mm;
+        height: 12.5mm;
         margin: 0.5mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
         overflow: hidden;
         background: #ffffff;
+      }
+      .line-barcode-label .barcode-graphic-col svg {
+        width: 100%;
+        height: 100%;
+        display: block;
       }
       .line-barcode-label .line-barcode-img {
         width: 100%;
