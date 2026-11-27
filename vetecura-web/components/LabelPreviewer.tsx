@@ -111,8 +111,9 @@ export default function LabelPreviewer({
   const [selectedItemFilter, setSelectedItemFilter] = useState<string>("all");
   const [selectedPreset, setSelectedPreset] = useState<Preset>(PRESETS[0]);
   const [barcodeVal, setBarcodeVal] = useState<string>("");
-  const [printLayoutMode, setPrintLayoutMode] = useState<"a4_sheet" | "thermal_roll">("a4_sheet");
-  const [printQty, setPrintQty] = useState<number>(24);
+  const [printLayoutMode, setPrintLayoutMode] = useState<"a4_sheet" | "sheet_4x6" | "thermal_roll">("sheet_4x6");
+  const [sheet4x6Grid, setSheet4x6Grid] = useState<12 | 10>(12);
+  const [printQty, setPrintQty] = useState<number>(12);
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>("");
   const [printStatus, setPrintStatus] = useState<string | null>(null);
 
@@ -282,26 +283,26 @@ export default function LabelPreviewer({
       })
     );
 
+    const is4x6 = printLayoutMode === "sheet_4x6";
     const isA4 = printLayoutMode === "a4_sheet";
+    const is10 = sheet4x6Grid === 10;
+    const perPage = is4x6 ? (is10 ? 10 : 12) : (isA4 ? 24 : 1);
 
-    const labelsHtml = labelItems.map((item) => {
+    const renderLabelItem = (item: any) => {
       if (item.isLineBarcode) {
         return `
           <div class="label-box line-barcode-label">
             <div class="line-inner">
-              <div class="line-header">
-                <span class="brand">VETECURA IMS</span>
-                <span class="index">#${item.itemUnitIndex}/${item.itemTotalQty}</span>
+              <div class="prod-header-row">
+                <span class="prod-title" title="${item.productName}">${item.productName}</span>
+                <span class="prod-unit-tag">#${item.itemUnitIndex}/${item.itemTotalQty}</span>
               </div>
-              <div class="prod-name" title="${item.productName}">${item.productName}</div>
-              <div class="prod-sku">SKU: ${item.sku}</div>
               <div class="barcode-graphic-col">
                 ${item.barcodeSvg}
               </div>
-              <div class="barcode-num-center">${item.unitBarcode}</div>
-              <div class="line-footer">
-                <span>${poLabel}</span>
-                <span>${currentPO?.supplier || "PharmaCare"}</span>
+              <div class="prod-footer-row">
+                <span class="barcode-text">${item.unitBarcode}</span>
+                <span class="sku-po-tag">SKU: ${item.sku}</span>
               </div>
             </div>
           </div>
@@ -327,7 +328,38 @@ export default function LabelPreviewer({
           </div>
         `;
       }
-    }).join("");
+    };
+
+    let contentHtml = "";
+    if (is4x6) {
+      for (let i = 0; i < labelItems.length; i += perPage) {
+        const slice = labelItems.slice(i, i + perPage);
+        contentHtml += `
+          <div class="sheet-4x6-page">
+            <div class="grid-container">
+              ${slice.map(renderLabelItem).join("")}
+            </div>
+          </div>
+        `;
+      }
+    } else if (isA4) {
+      for (let i = 0; i < labelItems.length; i += perPage) {
+        const slice = labelItems.slice(i, i + perPage);
+        contentHtml += `
+          <div class="a4-page">
+            <div class="grid-container">
+              ${slice.map(renderLabelItem).join("")}
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      contentHtml = `
+        <div class="roll-container">
+          ${labelItems.map(renderLabelItem).join("")}
+        </div>
+      `;
+    }
 
     const printWindow = window.open("", "_blank", "width=900,height=800");
     if (!printWindow) {
@@ -335,7 +367,191 @@ export default function LabelPreviewer({
       return;
     }
 
-    const styles = isA4 ? `
+    const styles = is4x6 ? `
+      /* 4 x 6 INCH SHEET (10.16cm x 15.24cm) - 2 COLUMNS (10 or 12 STICKERS) */
+      @page {
+        size: 101.6mm 152.4mm;
+        margin: 2.5mm 3mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        font-family: Arial, -apple-system, sans-serif;
+        background: #ffffff;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .no-print-bar {
+        background: #0f172a;
+        color: #ffffff;
+        padding: 10px 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        border-radius: 8px;
+        font-size: 12px;
+      }
+      .no-print-bar button {
+        background: #059669;
+        color: #ffffff;
+        font-weight: bold;
+        border: none;
+        padding: 6px 14px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .sheet-4x6-page {
+        width: 95.6mm;
+        height: 147mm;
+        margin: 0 auto;
+        page-break-after: always;
+        break-after: page;
+        box-sizing: border-box;
+        overflow: hidden;
+      }
+      .sheet-4x6-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .grid-container {
+        display: grid;
+        grid-template-columns: repeat(2, 46.5mm);
+        grid-auto-rows: ${is10 ? "28.2mm" : "23.3mm"};
+        gap: 1.5mm 2.2mm;
+        justify-content: center;
+        width: 100%;
+      }
+      .label-box {
+        width: 46.5mm;
+        height: ${is10 ? "28.2mm" : "23.3mm"};
+        border: 0.5pt dashed #94a3b8; /* Scissor cut guidelines */
+        border-radius: 2mm;
+        background: #ffffff;
+        padding: 1.5mm 2mm;
+        box-sizing: border-box;
+        overflow: hidden;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .line-barcode-label .line-inner {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+        width: 100%;
+      }
+      .line-barcode-label .prod-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        line-height: 1.1;
+      }
+      .line-barcode-label .prod-title {
+        font-size: 6pt;
+        font-weight: 800;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 34mm;
+        color: #0f172a;
+      }
+      .line-barcode-label .prod-unit-tag {
+        font-size: 5.5pt;
+        font-weight: 900;
+        color: #059669;
+      }
+      .line-barcode-label .barcode-graphic-col {
+        width: 100%;
+        height: ${is10 ? "17mm" : "13.2mm"};
+        margin: 0.4mm 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: #ffffff;
+      }
+      .line-barcode-label .barcode-graphic-col svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .line-barcode-label .prod-footer-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        line-height: 1;
+      }
+      .line-barcode-label .barcode-text {
+        font-family: monospace, Courier, monospace;
+        font-size: 6.5pt;
+        font-weight: 900;
+        color: #000000;
+        letter-spacing: 0.5px;
+      }
+      .line-barcode-label .sku-po-tag {
+        font-size: 5.5pt;
+        color: #475569;
+        font-weight: 700;
+      }
+      .qr-barcode-label .label-inner {
+        display: flex;
+        align-items: center;
+        gap: 2mm;
+        height: 100%;
+        width: 100%;
+      }
+      .qr-barcode-label .qr-col {
+        width: 18mm;
+        height: 18mm;
+        flex-shrink: 0;
+      }
+      .qr-barcode-label .qr-image {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .qr-barcode-label .info-col {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+      }
+      .qr-barcode-label .prod-name {
+        font-size: 6pt;
+        font-weight: 800;
+        line-height: 1.1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .qr-barcode-label .prod-sku {
+        font-size: 5.5pt;
+        color: #059669;
+        font-weight: bold;
+      }
+      .qr-barcode-label .barcode-num {
+        font-size: 6pt;
+        font-weight: 900;
+        font-family: monospace;
+      }
+      .qr-barcode-label .footer-meta {
+        font-size: 5pt;
+        color: #64748b;
+        display: flex;
+        justify-content: space-between;
+      }
+      @media print {
+        .no-print-bar { display: none !important; }
+        body { margin: 0; padding: 0; }
+      }
+    ` : isA4 ? `
       /* A4 STICKER SHEET (3 Columns x 8 Rows = 24 Labels Per A4 Page) */
       @page {
         size: A4 portrait;
@@ -371,6 +587,14 @@ export default function LabelPreviewer({
         border-radius: 6px;
         cursor: pointer;
         font-size: 14px;
+      }
+      .a4-page {
+        page-break-after: always;
+        break-after: page;
+      }
+      .a4-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
       }
       .grid-container {
         display: grid;
@@ -425,14 +649,14 @@ export default function LabelPreviewer({
         font-size: 8.5pt;
         font-weight: 900;
         color: #0f172a;
+        line-height: 1.1;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        line-height: 1.1;
       }
       .prod-sku {
         font-size: 7pt;
-        font-weight: 700;
+        font-weight: bold;
         color: #059669;
         font-family: monospace;
       }
@@ -464,7 +688,7 @@ export default function LabelPreviewer({
         font-weight: 900;
       }
 
-      /* Line Barcode (Supermarket / D-Mart Style) on A4 */
+      /* Line Barcode Minimal on A4 */
       .line-barcode-label {
         padding: 2mm 3mm !important;
       }
@@ -475,17 +699,25 @@ export default function LabelPreviewer({
         height: 100%;
         width: 100%;
       }
-      .line-barcode-label .line-header {
+      .line-barcode-label .prod-header-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        font-size: 6.5pt;
+        line-height: 1.1;
+      }
+      .line-barcode-label .prod-title {
+        font-size: 7pt;
         font-weight: 800;
-        line-height: 1;
+        color: #0f172a;
+      }
+      .line-barcode-label .prod-unit-tag {
+        font-size: 6.5pt;
+        font-weight: 900;
+        color: #059669;
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: 14mm;
+        height: 16mm;
         margin: 0.5mm 0;
         display: flex;
         align-items: center;
@@ -498,37 +730,27 @@ export default function LabelPreviewer({
         height: 100%;
         display: block;
       }
-      .line-barcode-label .line-barcode-img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-        image-rendering: crisp-edges;
-        image-rendering: pixelated;
-      }
-      .line-barcode-label .barcode-num-center {
-        text-align: center;
-        font-family: monospace, Courier, monospace;
-        font-size: 7.5pt;
-        font-weight: 900;
-        letter-spacing: 0.8px;
-        color: #000000;
-        line-height: 1.1;
-      }
-      .line-barcode-label .line-footer {
+      .line-barcode-label .prod-footer-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        font-size: 6pt;
-        color: #64748b;
-        font-weight: bold;
-        border-top: 0.5px solid #e2e8f0;
-        padding-top: 0.5mm;
+      }
+      .line-barcode-label .barcode-text {
+        font-family: monospace, Courier, monospace;
+        font-size: 8pt;
+        font-weight: 900;
+        color: #000000;
+        letter-spacing: 0.8px;
+      }
+      .line-barcode-label .sku-po-tag {
+        font-size: 6.5pt;
+        color: #475569;
+        font-weight: 700;
       }
 
       @media print {
         .no-print-bar { display: none !important; }
-        .label-box { border: none !important; }
+        .label-box { border: 1px dashed #cbd5e1 !important; }
       }
     ` : `
       /* DEDICATED CONTINUOUS THERMAL ROLL PRINTER (Zebra, TSC, TVS, Dymo) */
@@ -566,7 +788,7 @@ export default function LabelPreviewer({
         border-radius: 6px;
         cursor: pointer;
       }
-      .grid-container {
+      .roll-container {
         display: block;
         margin: 0;
         padding: 0;
@@ -576,29 +798,89 @@ export default function LabelPreviewer({
         height: ${selectedPreset.height_mm}mm;
         max-width: ${selectedPreset.width_mm}mm;
         max-height: ${selectedPreset.height_mm}mm;
-        padding: 2mm;
+        padding: 1.5mm 2mm;
         background: #ffffff;
         break-inside: avoid;
         page-break-inside: avoid;
         page-break-after: always;
         break-after: page;
         overflow: hidden;
+        display: block;
+      }
+      .line-barcode-label .line-inner {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+        width: 100%;
+      }
+      .line-barcode-label .prod-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        line-height: 1.1;
+      }
+      .line-barcode-label .prod-title {
+        font-size: 6pt;
+        font-weight: 800;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 36mm;
+      }
+      .line-barcode-label .prod-unit-tag {
+        font-size: 5.5pt;
+        font-weight: 900;
+        color: #059669;
+      }
+      .line-barcode-label .barcode-graphic-col {
+        width: 100%;
+        height: 13.5mm;
+        margin: 0.4mm 0;
         display: flex;
         align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: #ffffff;
       }
-      .label-inner {
+      .line-barcode-label .barcode-graphic-col svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .line-barcode-label .prod-footer-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .line-barcode-label .barcode-text {
+        font-family: monospace, Courier, monospace;
+        font-size: 6.5pt;
+        font-weight: 900;
+        color: #000000;
+        letter-spacing: 0.5px;
+      }
+      .line-barcode-label .sku-po-tag {
+        font-size: 5.5pt;
+        color: #475569;
+        font-weight: 700;
+      }
+
+      /* QR Styles for Thermal Roll */
+      .qr-barcode-label .label-inner {
         display: flex;
         align-items: center;
         gap: 2mm;
         width: 100%;
         height: 100%;
       }
-      .qr-col {
+      .qr-barcode-label .qr-col {
         width: ${selectedPreset.height_mm * 0.8}mm;
         height: ${selectedPreset.height_mm * 0.8}mm;
         flex-shrink: 0;
       }
-      .qr-image {
+      .qr-barcode-label .qr-image {
         width: 100%;
         height: 100%;
         display: block;
@@ -611,113 +893,31 @@ export default function LabelPreviewer({
         justify-content: space-between;
         height: 100%;
       }
-      .brand {
-        font-size: 6.5pt;
-        font-weight: 900;
-        color: #000000;
-        line-height: 1;
-      }
       .prod-name {
         font-size: 7.5pt;
         font-weight: 900;
         color: #000000;
-        line-height: 1.1;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .prod-sku {
-        font-size: 6.5pt;
-        font-weight: 700;
+        font-size: 6pt;
+        font-weight: bold;
         color: #333333;
         font-family: monospace;
-      }
-      .po-num {
-        font-size: 6pt;
-        font-weight: 700;
-        color: #555555;
-        line-height: 1;
       }
       .barcode-num {
         font-size: 7.5pt;
         font-weight: 900;
         font-family: monospace;
         color: #000000;
-        line-height: 1;
       }
       .footer-meta {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
         font-size: 6pt;
         color: #444444;
-        font-weight: bold;
-        line-height: 1;
-      }
-      .index {
-        color: #059669;
-        font-weight: 900;
-      }
-
-      /* Line Barcode (Supermarket / D-Mart Style) on Thermal Roll */
-      .line-barcode-label {
-        padding: 1.5mm 2mm !important;
-        display: block !important;
-      }
-      .line-barcode-label .line-inner {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        height: 100%;
-        width: 100%;
-      }
-      .line-barcode-label .line-header {
         display: flex;
         justify-content: space-between;
-        align-items: center;
-        font-size: 5.5pt;
-        font-weight: 900;
-        line-height: 1;
-      }
-      .line-barcode-label .barcode-graphic-col {
-        width: 100%;
-        height: 12.5mm;
-        margin: 0.5mm 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        background: #ffffff;
-      }
-      .line-barcode-label .barcode-graphic-col svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      .line-barcode-label .line-barcode-img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-        image-rendering: crisp-edges;
-        image-rendering: pixelated;
-      }
-      .line-barcode-label .barcode-num-center {
-        text-align: center;
-        font-family: monospace, Courier, monospace;
-        font-size: 6.5pt;
-        font-weight: 900;
-        letter-spacing: 0.5px;
-        color: #000000;
-        line-height: 1;
-      }
-      .line-barcode-label .line-footer {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 5pt;
-        color: #555555;
-        font-weight: bold;
       }
 
       @media print {
@@ -738,13 +938,11 @@ export default function LabelPreviewer({
           <div class="no-print-bar">
             <div>
               <strong>Vetecura Barcode Stickers (${totalToPrint} Stickers)</strong>
-              <div style="font-size: 11px; opacity: 0.8;">Format: ${isA4 ? "A4 Sticker Sheet (24 Stickers per Page)" : `${selectedPreset.dimensions} Continuous Roll`}</div>
+              <div style="font-size: 11px; opacity: 0.8;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : isA4 ? "A4 Sticker Sheet (24 Stickers per Page)" : `${selectedPreset.dimensions} Continuous Roll`}</div>
             </div>
             <button onclick="window.print()">🖨️ Click to Print Stickers</button>
           </div>
-          <div class="grid-container">
-            ${labelsHtml}
-          </div>
+          ${contentHtml}
           <script>
             window.onload = function() {
               setTimeout(function() {
@@ -928,39 +1126,104 @@ export default function LabelPreviewer({
               <Settings2 className="w-3.5 h-3.5 text-slate-500" />
               <span>Choose Paper Type</span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setPrintLayoutMode("a4_sheet")}
+                onClick={() => {
+                  setPrintLayoutMode("sheet_4x6");
+                  setPrintQty(sheet4x6Grid);
+                }}
                 className={`p-3 text-left rounded-2xl border transition-all ${
-                  printLayoutMode === "a4_sheet"
-                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs"
+                  printLayoutMode === "sheet_4x6"
+                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
                     : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  <LayoutGrid className="w-4 h-4 text-emerald-600" />
+                  <p className="text-xs font-black">4 × 6″ Mini Sheet</p>
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1">10.16×15.24cm (2 Cols, 10–12 Stickers with Cut Lines)</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPrintLayoutMode("a4_sheet");
+                  setPrintQty(24);
+                }}
+                className={`p-3 text-left rounded-2xl border transition-all ${
+                  printLayoutMode === "a4_sheet"
+                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
+                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
                   <LayoutGrid className="w-4 h-4 text-blue-600" />
-                  <p className="text-xs font-black">A4 Sticker Sheet (Office Printer)</p>
+                  <p className="text-xs font-black">A4 Sticker Sheet</p>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">24 stickers on 1 normal A4 sheet</p>
               </button>
 
               <button
                 type="button"
-                onClick={() => setPrintLayoutMode("thermal_roll")}
+                onClick={() => {
+                  setPrintLayoutMode("thermal_roll");
+                  setPrintQty(1);
+                }}
                 className={`p-3 text-left rounded-2xl border transition-all ${
                   printLayoutMode === "thermal_roll"
-                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs"
+                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
                     : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <Printer className="w-4 h-4 text-emerald-600" />
-                  <p className="text-xs font-black">Barcode Roll Printer</p>
+                  <p className="text-xs font-black">Roll Printer</p>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">Sticker rolls (Zebra, TVS, TSC)</p>
+                <p className="text-[10px] text-slate-500 mt-1">Continuous rolls (Zebra, TVS, TSC)</p>
               </button>
             </div>
+
+            {/* 4x6 Grid Sub-toggle */}
+            {printLayoutMode === "sheet_4x6" && (
+              <div className="mt-2.5 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between">
+                <span className="text-[11px] font-bold text-emerald-950 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  4 × 6″ Grid:
+                </span>
+                <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-emerald-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSheet4x6Grid(12);
+                      setPrintQty(12);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-black rounded-md transition-all ${
+                      sheet4x6Grid === 12
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    12 Stickers (2 Cols × 6 Rows)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSheet4x6Grid(10);
+                      setPrintQty(10);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-black rounded-md transition-all ${
+                      sheet4x6Grid === 10
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    10 Stickers (2 Cols × 5 Rows)
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Preset Selection */}
@@ -1017,10 +1280,10 @@ export default function LabelPreviewer({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setPrintQty(24)}
+                    onClick={() => setPrintQty(printLayoutMode === "sheet_4x6" ? sheet4x6Grid : 24)}
                     className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-600 cursor-pointer"
                   >
-                    1 Sheet (24 stickers)
+                    1 Sheet ({printLayoutMode === "sheet_4x6" ? `${sheet4x6Grid} stickers` : "24 stickers"})
                   </button>
                   <button
                     type="button"
@@ -1136,29 +1399,22 @@ export default function LabelPreviewer({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-1.5 w-full text-center">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-500">
-                    <span className="font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                      SKU: {activePreviewItem?.sku || "GEN"}
+                <div className="w-full space-y-1.5 p-1 bg-white rounded-lg text-center">
+                  <div className="flex items-center justify-between text-[10px] font-black text-slate-900 border-b border-slate-100 pb-1">
+                    <span className="truncate max-w-[190px]">{activePreviewItem?.productName || "Inventory Item"}</span>
+                    <span className="text-emerald-700 font-mono text-[9px] bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200 shrink-0">
+                      #1/{activePreviewItem?.orderedQty || 1}
                     </span>
-                    <span>{selectedPoNumber}</span>
                   </div>
-                  <p className="text-xs font-black text-slate-900 truncate">
-                    {activePreviewItem?.productName}
-                  </p>
-                  <div className="flex justify-center items-center h-12 w-full bg-white p-1 border border-slate-200 rounded overflow-hidden">
-                    <img
-                      src={generateCode128DataUrl(barcodeVal || "VET-SAMPLE-0001", 70)}
-                      alt="Line Barcode"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <p className="text-xs font-black tracking-wider uppercase font-mono text-slate-900">
-                    {barcodeVal}
-                  </p>
-                  <div className="flex items-center justify-between text-[9px] text-slate-500 pt-0.5">
-                    <span>{currentPO ? currentPO.supplier : "PharmaCare"}</span>
-                    <span className="font-bold text-emerald-700">Unit 1 of {activePreviewItem?.orderedQty || 1}</span>
+                  <div
+                    className="w-full h-14 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-14 overflow-hidden"
+                    dangerouslySetInnerHTML={{
+                      __html: generateCode128Svg(barcodeVal || "VET-SAMPLE-0001", 52),
+                    }}
+                  />
+                  <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-800 border-t border-slate-100 pt-1">
+                    <span className="tracking-wider">{barcodeVal}</span>
+                    <span className="text-[9px] text-slate-500 font-sans">SKU: {activePreviewItem?.sku || "GEN"}</span>
                   </div>
                 </div>
               )}
