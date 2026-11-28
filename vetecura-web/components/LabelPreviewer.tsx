@@ -823,7 +823,7 @@ export default function LabelPreviewer({
             <div className="flex items-center gap-2 mb-1.5">
               <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">1</span>
               <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                Select Purchase Order (सप्लायर ऑर्डर निवडा)
+                Select Purchase Order
               </label>
             </div>
             <div className="w-full md:max-w-md">
@@ -922,7 +922,7 @@ export default function LabelPreviewer({
               <div className="flex items-center gap-2 mb-2">
                 <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">2</span>
                 <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                  Choose Paper Format (कागद प्रकार निवडा)
+                  Choose Paper Format
                 </label>
               </div>
 
@@ -1030,7 +1030,7 @@ export default function LabelPreviewer({
             {/* Sticker Style Selection */}
             <div>
               <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">
-                Sticker Style & Barcode Type (बारकोड डिझाईन)
+                Sticker Style & Barcode Type
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {PRESETS.map((preset) => {
@@ -1095,7 +1095,7 @@ export default function LabelPreviewer({
             <div className="flex items-center gap-2 mb-1">
               <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">3</span>
               <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                How Many Stickers to Print? (किती स्टिकर्स प्रिंट करायचे?)
+                How Many Stickers to Print?
               </label>
             </div>
 
@@ -1172,7 +1172,7 @@ export default function LabelPreviewer({
             <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
               <span className="text-xs font-bold text-emerald-400 flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Live Sticker Preview (छापल्यावर असा दिसेल)</span>
+                <span>Live Sticker Preview</span>
               </span>
               <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-2 py-0.5 rounded">
                 {selectedPreset.dimensions}
