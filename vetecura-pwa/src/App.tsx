@@ -337,8 +337,9 @@ export default function App() {
       const barcodeRefPart = orderBarcodeWithSkuMatch ? orderBarcodeWithSkuMatch[1] : orderBarcodeSimpleMatch![1];
       const sequenceNum = parseInt(orderBarcodeWithSkuMatch ? orderBarcodeWithSkuMatch[3] : orderBarcodeSimpleMatch![2], 10);
 
-      // In GRN mode: Barcode must match the active PO number
-      if (sessionType === "grn" && cleanRef && barcodeRefPart !== cleanRef) {
+      // In GRN mode: If barcode contains an explicit PO reference, it must match the active PO number
+      const isOrderRef = barcodeRefPart.startsWith("PO") || barcodeRefPart.startsWith("SO");
+      if (sessionType === "grn" && cleanRef && isOrderRef && barcodeRefPart !== cleanRef) {
         if (soundEnabled) playErrorBuzzer();
         setFlashClass("flash-error");
         setLastScanStatus("error");
@@ -354,8 +355,8 @@ export default function App() {
         return;
       }
 
-      // If barcode has a sequential index against current order, check limit
-      if (cleanRef && barcodeRefPart === cleanRef && totalExpected > 0 && sequenceNum > totalExpected) {
+      // If barcode has a sequential index against current order, check limit (e.g. #101 when expected is 100)
+      if (totalExpected > 0 && sequenceNum > totalExpected) {
         if (soundEnabled) playErrorBuzzer();
         setFlashClass("flash-error");
         setLastScanStatus("error");
