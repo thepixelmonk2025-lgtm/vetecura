@@ -10,11 +10,14 @@ import {
   Barcode,
   PackagePlus,
   CheckCircle2,
-  Settings2,
   FileCode2,
   Download,
   Layers,
   LayoutGrid,
+  ChevronDown,
+  Sparkles,
+  HelpCircle,
+  Scissors,
 } from "lucide-react";
 import { CustomSelect } from "./CustomSelect";
 
@@ -30,6 +33,16 @@ interface Preset {
 }
 
 const PRESETS: Preset[] = [
+  {
+    code: "Line Barcode (50×25 mm)",
+    name: "Standard Line Barcode (50mm × 25mm)",
+    dimensions: "50mm × 25mm (Lines)",
+    width_mm: 50,
+    height_mm: 25,
+    symbology: "CODE128",
+    defaultText: "VET-PO20260041-0001",
+    zplTemplate: "^XA\n^PW400\n^LL200\n^FO20,20^BCN,60,Y,N,N^FDVET-PO20260041-0001^FS\n^FO20,110^A0N,20,20^FDPharmaCare Laboratories^FS\n^XZ",
+  },
   {
     code: "Standard (50×30 mm)",
     name: "Standard Sticker (50mm × 30mm)",
@@ -60,31 +73,7 @@ const PRESETS: Preset[] = [
     defaultText: "VET-PO20260041-0001",
     zplTemplate: "^XA\n^PW600\n^LL400\n^FO30,30^BQN,2,6^FDMM,VET-PO20260041-0001^FS\n^FO200,40^A0N,32,32^FDVETECURA IMS^FS\n^FO200,85^A0N,24,24^FDPO-2026-0041^FS\n^FO200,120^A0N,20,20^FDVET-PO20260041-0001^FS\n^XZ",
   },
-  {
-    code: "Line Barcode (50×25 mm)",
-    name: "Classic Barcode Strip (50mm × 25mm)",
-    dimensions: "50mm × 25mm (Lines)",
-    width_mm: 50,
-    height_mm: 25,
-    symbology: "CODE128",
-    defaultText: "VET-PO20260041-0001",
-    zplTemplate: "^XA\n^PW400\n^LL200\n^FO20,20^BCN,60,Y,N,N^FDVET-PO20260041-0001^FS\n^FO20,110^A0N,20,20^FDPharmaCare Laboratories^FS\n^XZ",
-  },
 ];
-
-function generateCode128Bars(text: string): number[] {
-  const bars: number[] = [2, 1, 1, 2, 3, 2];
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i) % 100;
-    const w1 = (code % 3) + 1;
-    const w2 = ((code + 1) % 4) + 1;
-    const w3 = ((code + 2) % 3) + 1;
-    const w4 = ((code + 3) % 2) + 1;
-    bars.push(w1, w2, w3, w4);
-  }
-  bars.push(2, 3, 3, 1, 1, 1, 2);
-  return bars;
-}
 
 interface LabelPreviewerProps {
   poList?: PurchaseOrderRow[];
@@ -111,7 +100,7 @@ export default function LabelPreviewer({
   const [selectedItemFilter, setSelectedItemFilter] = useState<string>("all");
   const [selectedPreset, setSelectedPreset] = useState<Preset>(PRESETS[0]);
   const [barcodeVal, setBarcodeVal] = useState<string>("");
-  const [printLayoutMode, setPrintLayoutMode] = useState<"a4_sheet" | "sheet_4x6" | "thermal_roll">("sheet_4x6");
+  const [printLayoutMode, setPrintLayoutMode] = useState<"sheet_4x6" | "thermal_roll">("sheet_4x6");
   const [sheet4x6Grid, setSheet4x6Grid] = useState<12 | 10>(12);
   const [printQty, setPrintQty] = useState<number>(12);
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>("");
@@ -182,7 +171,7 @@ export default function LabelPreviewer({
 
       if (selectedItemFilter === "all") {
         const total = resolvedItems.reduce((acc, i) => acc + i.orderedQty, 0);
-        setPrintQty(total || currentPO.expected_units || 9);
+        setPrintQty(total || currentPO.expected_units || 12);
       } else {
         setPrintQty(activePreviewItem?.orderedQty || 1);
       }
@@ -212,7 +201,6 @@ export default function LabelPreviewer({
   // 100% RELIABLE OFFLINE NATIVE PRINT ENGINE
   const handleRealPhysicalPrint = async (printAll: boolean = false) => {
     const poLabel = selectedPoNumber !== "manual" ? selectedPoNumber : "PO-CUSTOM";
-    const supplierLabel = currentPO ? currentPO.supplier : "Vetecura IMS";
     const cleanPO = selectedPoNumber !== "manual" ? selectedPoNumber.replace(/[^A-Za-z0-9]/g, "") : "MANUAL";
 
     const itemsToPrint = (selectedPoNumber === "manual" || !currentPO)
@@ -284,9 +272,8 @@ export default function LabelPreviewer({
     );
 
     const is4x6 = printLayoutMode === "sheet_4x6";
-    const isA4 = printLayoutMode === "a4_sheet";
     const is10 = sheet4x6Grid === 10;
-    const perPage = is4x6 ? (is10 ? 10 : 12) : (isA4 ? 24 : 1);
+    const perPage = is4x6 ? (is10 ? 10 : 12) : 1;
 
     const renderLabelItem = (item: any) => {
       if (item.isLineBarcode) {
@@ -342,17 +329,6 @@ export default function LabelPreviewer({
           </div>
         `;
       }
-    } else if (isA4) {
-      for (let i = 0; i < labelItems.length; i += perPage) {
-        const slice = labelItems.slice(i, i + perPage);
-        contentHtml += `
-          <div class="a4-page">
-            <div class="grid-container">
-              ${slice.map(renderLabelItem).join("")}
-            </div>
-          </div>
-        `;
-      }
     } else {
       contentHtml = `
         <div class="roll-container">
@@ -361,7 +337,7 @@ export default function LabelPreviewer({
       `;
     }
 
-    const printWindow = window.open("", "_blank", "width=900,height=800");
+    const printWindow = window.open("", "_blank", "width=920,height=820");
     if (!printWindow) {
       alert("Please allow browser popups to open the sticker print window.");
       return;
@@ -391,7 +367,7 @@ export default function LabelPreviewer({
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 12px;
+        margin-bottom: 16px;
         border-radius: 8px;
         font-size: 12px;
       }
@@ -429,7 +405,7 @@ export default function LabelPreviewer({
       .label-box {
         width: 46.5mm;
         height: ${is10 ? "28.2mm" : "23.3mm"};
-        border: 0.5pt dashed #cbd5e1; /* Faint cut guidelines: prevents optical camera interference */
+        border: 0.5pt dashed #cbd5e1; /* Faint cut guidelines */
         border-radius: 1.5mm;
         background: #ffffff;
         padding: 1.5mm 1.5mm;
@@ -558,7 +534,7 @@ export default function LabelPreviewer({
           box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
           margin-bottom: 24px;
           border-radius: 4px;
-          zoom: 1.45; /* Magnifies on computer monitor so mobile phone camera scans off-screen effortlessly */
+          zoom: 1.45;
         }
       }
       @media print {
@@ -569,209 +545,8 @@ export default function LabelPreviewer({
           height: 147mm;
           margin: 0 auto;
           box-shadow: none;
-          zoom: 1 !important; /* Exact physical 1:1 paper dimensions */
+          zoom: 1 !important;
         }
-      }
-    ` : isA4 ? `
-      /* A4 STICKER SHEET (3 Columns x 8 Rows = 24 Labels Per A4 Page) */
-      @page {
-        size: A4 portrait;
-        margin: 8mm 6mm;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        padding: 0;
-        font-family: Arial, -apple-system, sans-serif;
-        background: #ffffff;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
-      .no-print-bar {
-        background: #0f172a;
-        color: #ffffff;
-        padding: 12px 20px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 12px;
-        border-radius: 8px;
-      }
-      .no-print-bar button {
-        background: #059669;
-        color: #ffffff;
-        font-weight: bold;
-        border: none;
-        padding: 8px 18px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 14px;
-      }
-      .a4-page {
-        page-break-after: always;
-        break-after: page;
-      }
-      .a4-page:last-child {
-        page-break-after: auto;
-        break-after: auto;
-      }
-      .grid-container {
-        display: grid;
-        grid-template-columns: repeat(3, 64mm);
-        grid-auto-rows: 33mm;
-        gap: 2mm 3mm;
-        justify-content: center;
-        width: 100%;
-      }
-      .label-box {
-        width: 64mm;
-        height: 33mm;
-        border: 1px dashed #cbd5e1;
-        background: #ffffff;
-        padding: 2.5mm;
-        break-inside: avoid;
-        page-break-inside: avoid;
-        overflow: hidden;
-      }
-      .label-inner {
-        display: flex;
-        align-items: center;
-        gap: 3mm;
-        height: 100%;
-        width: 100%;
-      }
-      .qr-col {
-        width: 25mm;
-        height: 25mm;
-        flex-shrink: 0;
-      }
-      .qr-image {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      .info-col {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        height: 100%;
-      }
-      .brand {
-        font-size: 7pt;
-        font-weight: 900;
-        color: #0f172a;
-        letter-spacing: 0.5px;
-      }
-      .prod-name {
-        font-size: 8.5pt;
-        font-weight: 900;
-        color: #0f172a;
-        line-height: 1.1;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .prod-sku {
-        font-size: 7pt;
-        font-weight: bold;
-        color: #059669;
-        font-family: monospace;
-      }
-      .po-num {
-        font-size: 6.5pt;
-        font-weight: 700;
-        color: #475569;
-      }
-      .barcode-num {
-        font-size: 7.5pt;
-        font-weight: 900;
-        font-family: monospace;
-        color: #000000;
-        background: #f1f5f9;
-        padding: 1px 3px;
-        border-radius: 2px;
-        display: inline-block;
-      }
-      .footer-meta {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 6.5pt;
-        color: #64748b;
-        font-weight: bold;
-      }
-      .index {
-        color: #059669;
-        font-weight: 900;
-      }
-
-      /* Line Barcode Minimal on A4 */
-      .line-barcode-label {
-        padding: 2mm 3mm !important;
-      }
-      .line-barcode-label .line-inner {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        height: 100%;
-        width: 100%;
-      }
-      .line-barcode-label .prod-header-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        line-height: 1.1;
-      }
-      .line-barcode-label .prod-title {
-        font-size: 7pt;
-        font-weight: 800;
-        color: #0f172a;
-      }
-      .line-barcode-label .prod-unit-tag {
-        font-size: 6.5pt;
-        font-weight: 900;
-        color: #059669;
-      }
-      .line-barcode-label .barcode-graphic-col {
-        width: 100%;
-        height: 16mm;
-        margin: 0.5mm 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        background: #ffffff;
-      }
-      .line-barcode-label .barcode-graphic-col svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-      }
-      .line-barcode-label .prod-footer-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      .line-barcode-label .barcode-text {
-        font-family: monospace, Courier, monospace;
-        font-size: 8pt;
-        font-weight: 900;
-        color: #000000;
-        letter-spacing: 0.8px;
-      }
-      .line-barcode-label .sku-po-tag {
-        font-size: 6.5pt;
-        color: #475569;
-        font-weight: 700;
-      }
-
-      @media print {
-        .no-print-bar { display: none !important; }
-        .label-box { border: 1px dashed #cbd5e1 !important; }
       }
     ` : `
       /* DEDICATED CONTINUOUS THERMAL ROLL PRINTER (Zebra, TSC, TVS, Dymo) */
@@ -819,14 +594,16 @@ export default function LabelPreviewer({
         height: ${selectedPreset.height_mm}mm;
         max-width: ${selectedPreset.width_mm}mm;
         max-height: ${selectedPreset.height_mm}mm;
-        padding: 1.5mm 2mm;
-        background: #ffffff;
-        break-inside: avoid;
-        page-break-inside: avoid;
+        border: none !important;
+        box-sizing: border-box;
+        overflow: hidden;
         page-break-after: always;
         break-after: page;
-        overflow: hidden;
-        display: block;
+        padding: 1.5mm 2mm;
+      }
+      .label-box:last-child {
+        page-break-after: auto;
+        break-after: auto;
       }
       .line-barcode-label .line-inner {
         display: flex;
@@ -906,7 +683,7 @@ export default function LabelPreviewer({
         height: 100%;
         display: block;
       }
-      .info-col {
+      .qr-barcode-label .info-col {
         flex: 1;
         min-width: 0;
         display: flex;
@@ -959,7 +736,7 @@ export default function LabelPreviewer({
           <div class="no-print-bar">
             <div>
               <strong>Vetecura Barcode Stickers (${totalToPrint} Stickers)</strong>
-              <div style="font-size: 11px; opacity: 0.85;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : isA4 ? "A4 Sticker Sheet (24 Stickers per Page)" : `${selectedPreset.dimensions} Continuous Roll`} &bull; Screen preview is magnified for instant mobile scan testing</div>
+              <div style="font-size: 11px; opacity: 0.85;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : `${selectedPreset.dimensions} Continuous Roll`} &bull; Ready to Print</div>
             </div>
             <button onclick="window.print()">🖨️ Click to Print Stickers</button>
           </div>
@@ -979,10 +756,11 @@ export default function LabelPreviewer({
     setPrintStatus(`✅ All ${totalToPrint} stickers ready! Print window opened.`);
   };
 
-  // DOWNLOAD RAW ZPL FILE
+  // Industrial Printer ZPL Download
   const handleDownloadZPL = () => {
     const poLabel = selectedPoNumber !== "manual" ? selectedPoNumber : "PO-CUSTOM";
     const cleanPO = selectedPoNumber !== "manual" ? selectedPoNumber.replace(/[^A-Za-z0-9]/g, "") : "MANUAL";
+
     const itemsToPrint = (selectedPoNumber === "manual" || !currentPO)
       ? [{ productName: "Manual Item", sku: "CUSTOM", cleanSku: "CUSTOM", orderedQty: printQty }]
       : (selectedItemFilter === "all"
@@ -1012,310 +790,334 @@ export default function LabelPreviewer({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setPrintStatus(`📥 Downloaded ${link.download} (Ready for printer)!`);
+    setPrintStatus(`📥 Downloaded ${link.download} (Ready for Zebra/TSC printer)!`);
   };
 
-  const code128Bars = generateCode128Bars(barcodeVal || "VETECURA");
-
   return (
-    <div id="thermal-label-previewer" className="bg-white p-5 sm:p-6 rounded-3xl shadow-xs border border-slate-200/90 space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
+    <div id="thermal-label-previewer" className="bg-white p-5 sm:p-7 rounded-3xl shadow-sm border border-slate-200/90 space-y-6">
+      {/* ── TOP HEADER ── */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-5">
         <div>
-          <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
-            <Printer className="w-5 h-5 text-emerald-600" />
-            <span>Print Barcode & QR Stickers</span>
+          <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2.5">
+            <div className="p-2 bg-emerald-50 rounded-xl border border-emerald-200/70">
+              <Printer className="w-5 h-5 text-emerald-600" />
+            </div>
+            <span>Print Product Barcode Labels</span>
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Create and print barcode stickers for your products using normal A4 sticker sheets or roll printers.
+          <p className="text-xs text-slate-500 mt-1">
+            Fast, easy-to-use sticker printing. Ready for 4×6″ sticker sheets with cut lines or thermal roll printers.
           </p>
         </div>
-        <span className="px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full border border-emerald-200">
-          Ready to Print (Works Offline)
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            Ready to Print (Works Offline)
+          </span>
+        </div>
       </div>
 
-      {/* PO Selector Banner */}
-      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div className="flex-1 w-full md:w-auto">
-          <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-            <PackagePlus className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Select Supplier Order to Print Stickers</span>
-          </label>
-          <div className="w-full md:max-w-md">
-            <CustomSelect
-              value={selectedPoNumber}
-              onChange={setSelectedPoNumber}
-              options={[
-                ...availablePOs.map((po) => ({
-                  value: po.po_number,
-                  label: `${po.po_number} — ${po.supplier}`,
-                  sublabel: `${po.expected_units} Items to Receive · [${po.status}]`,
-                })),
-                {
-                  value: "manual",
-                  label: "Type Custom Barcode Manually",
-                  sublabel: "Enter your own barcode or code",
-                },
-              ]}
-              placeholder="Select Order..."
-            />
+      {/* ── STEP 1: SELECT ORDER ── */}
+      <div className="p-4 sm:p-5 bg-slate-50/80 rounded-2xl border border-slate-200 space-y-3">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+          <div className="flex-1 w-full md:w-auto">
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">1</span>
+              <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                Select Purchase Order (सप्लायर ऑर्डर निवडा)
+              </label>
+            </div>
+            <div className="w-full md:max-w-md">
+              <CustomSelect
+                value={selectedPoNumber}
+                onChange={setSelectedPoNumber}
+                options={[
+                  ...availablePOs.map((po) => ({
+                    value: po.po_number,
+                    label: `${po.po_number} — ${po.supplier} (${po.expected_units} Items to Receive)`,
+                  })),
+                  { value: "manual", label: "✏️ Custom Manual Test Sticker" },
+                ]}
+              />
+            </div>
           </div>
+
+          {currentPO && (
+            <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-2xs">
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Supplier</span>
+                <span className="text-xs font-black text-slate-900 truncate max-w-[160px] block">{currentPO.supplier}</span>
+              </div>
+              <div className="h-7 w-px bg-slate-200" />
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Items</span>
+                <span className="text-xs font-black text-emerald-700 block">{currentPO.expected_units} Items</span>
+              </div>
+            </div>
+          )}
         </div>
 
-        {currentPO && selectedPoNumber !== "manual" && (
-          <div className="flex items-center gap-4 bg-white px-4 py-2.5 rounded-xl border border-slate-200 text-xs shrink-0 shadow-2xs">
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase">Supplier / Vendor</p>
-              <p className="font-bold text-slate-900">{currentPO.supplier}</p>
-            </div>
-            <div className="border-l border-slate-200 pl-4">
-              <p className="text-[10px] text-slate-400 font-bold uppercase">Total Items in Order</p>
-              <p className="font-black text-emerald-600">{currentPO.expected_units} Items</p>
+        {/* Multi-product filter pills if PO has multiple items */}
+        {currentPO && resolvedItems.length > 1 && (
+          <div className="pt-2 border-t border-slate-200/80">
+            <span className="text-[11px] font-bold text-slate-500 block mb-2">
+              Which product from this order do you want to print?
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedItemFilter("all");
+                  const total = resolvedItems.reduce((acc, i) => acc + i.orderedQty, 0);
+                  setPrintQty(total);
+                }}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  selectedItemFilter === "all"
+                    ? "border-emerald-600 bg-white text-emerald-950 font-black shadow-xs ring-2 ring-emerald-500/20"
+                    : "border-slate-200 bg-white/70 hover:bg-white text-slate-700"
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black">📦 All Products in Order</span>
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                    {resolvedItems.reduce((s, i) => s + i.orderedQty, 0)} Units
+                  </span>
+                </div>
+              </button>
+
+              {resolvedItems.map((item, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setSelectedItemFilter(String(idx));
+                    setPrintQty(item.orderedQty);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    selectedItemFilter === String(idx)
+                      ? "border-emerald-600 bg-white text-emerald-950 font-black shadow-xs ring-2 ring-emerald-500/20"
+                      : "border-slate-200 bg-white/70 hover:bg-white text-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black truncate">{item.productName}</span>
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
+                      {item.orderedQty} units
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">SKU: {item.sku}</p>
+                </button>
+              ))}
             </div>
           </div>
         )}
       </div>
 
-      {/* If PO has multiple distinct items, allow filtering or printing all */}
-      {currentPO && selectedPoNumber !== "manual" && resolvedItems.length > 1 && (
-        <div className="p-4 bg-emerald-50/60 rounded-2xl border border-emerald-200/80 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-emerald-600" />
-              <span>Multi-Product Order Detected ({resolvedItems.length} Different Items):</span>
-            </span>
-            <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-300">
-              Each product gets its own distinct barcode & label
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedItemFilter("all");
-                setPrintQty(resolvedItems.reduce((s, i) => s + i.orderedQty, 0));
-              }}
-              className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                selectedItemFilter === "all"
-                  ? "border-emerald-600 bg-white text-emerald-950 font-black shadow-xs ring-2 ring-emerald-500/20"
-                  : "border-emerald-200/70 bg-white/60 hover:bg-white text-slate-700"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black">📦 All Items ({resolvedItems.reduce((s, i) => s + i.orderedQty, 0)} Units)</span>
+      {/* ── 2-COLUMN WORKSPACE: CONTROLS (LEFT) vs LIVE PREVIEW (RIGHT) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        {/* LEFT COLUMN: Simple Step-by-Step Options */}
+        <div className="space-y-5">
+          {/* ── STEP 2: PAPER & STICKER FORMAT ── */}
+          <div className="space-y-4">
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">2</span>
+                <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                  Choose Paper Format (कागद प्रकार निवडा)
+                </label>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1 truncate">
-                {resolvedItems.map((i) => `${i.orderedQty}× ${i.productName}`).join(" + ")}
-              </p>
-            </button>
 
-            {resolvedItems.map((item, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => {
-                  setSelectedItemFilter(String(idx));
-                  setPrintQty(item.orderedQty);
-                }}
-                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  selectedItemFilter === String(idx)
-                    ? "border-emerald-600 bg-white text-emerald-950 font-black shadow-xs ring-2 ring-emerald-500/20"
-                    : "border-emerald-200/70 bg-white/60 hover:bg-white text-slate-700"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black truncate">{item.productName}</span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
-                    {item.orderedQty} units
-                  </span>
-                </div>
-                <p className="text-[10px] font-mono text-slate-500 mt-1 truncate">SKU: {item.sku}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* LEFT COLUMN: Controls & Print Triggers */}
-        <div className="space-y-4">
-          {/* Target Printer Paper Format */}
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Settings2 className="w-3.5 h-3.5 text-slate-500" />
-              <span>Choose Paper Type</span>
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintLayoutMode("sheet_4x6");
-                  setPrintQty(sheet4x6Grid);
-                }}
-                className={`p-3 text-left rounded-2xl border transition-all ${
-                  printLayoutMode === "sheet_4x6"
-                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
-                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <LayoutGrid className="w-4 h-4 text-emerald-600" />
-                  <p className="text-xs font-black">4 × 6″ Mini Sheet</p>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">10.16×15.24cm (2 Cols, 10–12 Stickers with Cut Lines)</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintLayoutMode("a4_sheet");
-                  setPrintQty(24);
-                }}
-                className={`p-3 text-left rounded-2xl border transition-all ${
-                  printLayoutMode === "a4_sheet"
-                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
-                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <LayoutGrid className="w-4 h-4 text-blue-600" />
-                  <p className="text-xs font-black">A4 Sticker Sheet</p>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">24 stickers on 1 normal A4 sheet</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPrintLayoutMode("thermal_roll");
-                  setPrintQty(1);
-                }}
-                className={`p-3 text-left rounded-2xl border transition-all ${
-                  printLayoutMode === "thermal_roll"
-                    ? "border-emerald-600 bg-emerald-50/80 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
-                    : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <Printer className="w-4 h-4 text-emerald-600" />
-                  <p className="text-xs font-black">Roll Printer</p>
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">Continuous rolls (Zebra, TVS, TSC)</p>
-              </button>
-            </div>
-
-            {/* 4x6 Grid Sub-toggle */}
-            {printLayoutMode === "sheet_4x6" && (
-              <div className="mt-2.5 p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between">
-                <span className="text-[11px] font-bold text-emerald-950 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  4 × 6″ Grid:
-                </span>
-                <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-emerald-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSheet4x6Grid(12);
-                      setPrintQty(12);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-black rounded-md transition-all ${
-                      sheet4x6Grid === 12
-                        ? "bg-emerald-600 text-white shadow-2xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    12 Stickers (2 Cols × 6 Rows)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSheet4x6Grid(10);
-                      setPrintQty(10);
-                    }}
-                    className={`px-2.5 py-1 text-[11px] font-black rounded-md transition-all ${
-                      sheet4x6Grid === 10
-                        ? "bg-emerald-600 text-white shadow-2xs"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    10 Stickers (2 Cols × 5 Rows)
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Preset Selection */}
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-              Sticker Size & Style
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {PRESETS.map((preset) => (
+              {/* 2 Simple Cards for Paper */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* 4x6 Sheet */}
                 <button
-                  key={preset.code}
-                  onClick={() => handlePresetChange(preset)}
-                  className={`p-2.5 text-left rounded-2xl border transition-all ${
-                    selectedPreset.code === preset.code
-                      ? "border-slate-900 bg-slate-900 text-white font-bold shadow-sm"
+                  type="button"
+                  onClick={() => {
+                    setPrintLayoutMode("sheet_4x6");
+                    setPrintQty(sheet4x6Grid);
+                  }}
+                  className={`p-3.5 text-left rounded-2xl border transition-all cursor-pointer relative ${
+                    printLayoutMode === "sheet_4x6"
+                      ? "border-emerald-600 bg-emerald-50/70 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
                       : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-extrabold">{preset.code}</p>
-                    {preset.symbology === "QR" ? (
-                      <QrCode className={`w-3.5 h-3.5 ${selectedPreset.code === preset.code ? "text-emerald-400" : "text-slate-400"}`} />
-                    ) : (
-                      <Barcode className={`w-3.5 h-3.5 ${selectedPreset.code === preset.code ? "text-emerald-400" : "text-slate-400"}`} />
-                    )}
+                    <div className="flex items-center gap-2">
+                      <div className={`p-1.5 rounded-lg ${printLayoutMode === "sheet_4x6" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                        <LayoutGrid className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-black">4 × 6″ Sticker Sheet</p>
+                        <p className="text-[10px] text-slate-500">10.16 × 15.24 cm (2 Columns)</p>
+                      </div>
+                    </div>
                   </div>
-                  <p className={`text-[10px] mt-0.5 ${selectedPreset.code === preset.code ? "text-slate-300" : "text-slate-400"}`}>
-                    {preset.dimensions}
-                  </p>
+                  <div className="mt-2 text-[10px] text-slate-500 flex items-center gap-1 font-medium">
+                    <Scissors className="w-3 h-3 text-slate-400" />
+                    <span>Includes cut lines for manual scissors</span>
+                  </div>
                 </button>
-              ))}
-            </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-              Sample Barcode Code / Number
-            </label>
-            <input
-              type="text"
-              value={barcodeVal}
-              onChange={(e) => setBarcodeVal(e.target.value)}
-              className="w-full px-4 py-2.5 text-xs font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 outline-none focus:bg-white focus:border-slate-900"
-            />
-            <p className="text-[10px] text-slate-400 mt-1">Each printed sticker will automatically have its own unique sequence number.</p>
-          </div>
+                {/* Thermal Roll */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintLayoutMode("thermal_roll");
+                    setPrintQty(1);
+                  }}
+                  className={`p-3.5 text-left rounded-2xl border transition-all cursor-pointer ${
+                    printLayoutMode === "thermal_roll"
+                      ? "border-emerald-600 bg-emerald-50/70 font-bold text-emerald-950 shadow-2xs ring-2 ring-emerald-500/20"
+                      : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <div className={`p-1.5 rounded-lg ${printLayoutMode === "thermal_roll" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                      <Printer className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black">Continuous Roll Printer</p>
+                      <p className="text-[10px] text-slate-500">Single Label Roll</p>
+                    </div>
+                  </div>
+                  <div className="mt-2 text-[10px] text-slate-500 font-medium">
+                    <span>For Zebra, TSC, TVS desktop printers</span>
+                  </div>
+                </button>
+              </div>
 
-          <div>
-            <div className="flex justify-between items-center mb-1.5">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                How Many Stickers to Print?
-              </label>
-              {currentPO && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPrintQty(printLayoutMode === "sheet_4x6" ? sheet4x6Grid : 24)}
-                    className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-600 cursor-pointer"
-                  >
-                    1 Sheet ({printLayoutMode === "sheet_4x6" ? `${sheet4x6Grid} stickers` : "24 stickers"})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPrintQty(currentPO.expected_units || 54)}
-                    className="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold text-emerald-700 cursor-pointer"
-                  >
-                    Entire Order ({currentPO.expected_units || 54} stickers)
-                  </button>
+              {/* 4x6 Grid Sub-toggle */}
+              {printLayoutMode === "sheet_4x6" && (
+                <div className="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    Stickers per 4×6 Sheet:
+                  </span>
+                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheet4x6Grid(12);
+                        setPrintQty(12);
+                      }}
+                      className={`px-3 py-1 text-[11px] font-black rounded-md transition-all cursor-pointer ${
+                        sheet4x6Grid === 12
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      12 Stickers (2 Cols × 6 Rows)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheet4x6Grid(10);
+                        setPrintQty(10);
+                      }}
+                      className={`px-3 py-1 text-[11px] font-black rounded-md transition-all cursor-pointer ${
+                        sheet4x6Grid === 10
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      10 Stickers (2 Cols × 5 Rows)
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
+
+            {/* Sticker Style Selection */}
+            <div>
+              <label className="block text-xs font-black text-slate-700 uppercase tracking-wider mb-2">
+                Sticker Style & Barcode Type (बारकोड डिझाईन)
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PRESETS.map((preset) => {
+                  const isSelected = selectedPreset.code === preset.code;
+                  const isLineBarcode = preset.symbology === "CODE128";
+                  return (
+                    <button
+                      key={preset.code}
+                      onClick={() => handlePresetChange(preset)}
+                      className={`p-3 text-left rounded-2xl border transition-all cursor-pointer relative ${
+                        isSelected
+                          ? "border-slate-900 bg-slate-900 text-white font-bold shadow-sm"
+                          : "border-slate-200 bg-white hover:border-slate-300 text-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          {isLineBarcode ? (
+                            <Barcode className={`w-4 h-4 ${isSelected ? "text-emerald-400" : "text-emerald-600"}`} />
+                          ) : (
+                            <QrCode className={`w-4 h-4 ${isSelected ? "text-emerald-400" : "text-slate-500"}`} />
+                          )}
+                          <p className="text-xs font-black">{preset.code}</p>
+                        </div>
+                        {isLineBarcode && (
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isSelected ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>
+                            ★ Supermarket
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-[10px] mt-1 ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
+                        {preset.dimensions} {isLineBarcode ? "• Standard Code 128" : "• 2D Matrix"}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sample Barcode preview box */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                  Sample Barcode Number
+                </label>
+                <span className="text-[10px] text-slate-400">Unit 1 Preview</span>
+              </div>
+              <input
+                type="text"
+                value={barcodeVal}
+                onChange={(e) => setBarcodeVal(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-xs font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50 outline-none focus:bg-white focus:border-slate-900"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">
+                Each physical unit will automatically be numbered in order (#1, #2, #3...).
+              </p>
+            </div>
+          </div>
+
+          {/* ── STEP 3: QUANTITY & PRINT ACTIONS ── */}
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center">3</span>
+              <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                How Many Stickers to Print? (किती स्टिकर्स प्रिंट करायचे?)
+              </label>
+            </div>
+
+            {currentPO && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setPrintQty(printLayoutMode === "sheet_4x6" ? sheet4x6Grid : 12)}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700 border border-slate-200 cursor-pointer shadow-2xs"
+                >
+                  📄 1 Sheet ({printLayoutMode === "sheet_4x6" ? `${sheet4x6Grid} stickers` : "12 stickers"})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintQty(currentPO.expected_units || 12)}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800 border border-emerald-200 cursor-pointer shadow-2xs"
+                >
+                  📦 Entire Order ({currentPO.expected_units || 12} stickers)
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center gap-2">
               <input
                 type="number"
@@ -1326,67 +1128,62 @@ export default function LabelPreviewer({
                   const val = parseInt(e.target.value, 10);
                   setPrintQty(isNaN(val) ? 1 : Math.max(1, val));
                 }}
-                className="w-full px-4 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 shadow-2xs"
+                className="w-full px-4 py-2.5 text-sm font-black rounded-xl border border-slate-200 bg-white outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 text-slate-900 shadow-2xs"
               />
-              <span className="text-xs font-semibold text-slate-400 shrink-0">Stickers</span>
+              <span className="text-xs font-bold text-slate-500 shrink-0">Stickers</span>
             </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="pt-2 space-y-2.5">
-            <button
-              onClick={() => handleRealPhysicalPrint(false)}
-              className="flex items-center justify-center gap-2 w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-2xl shadow-md transition-all hover:scale-[1.01] cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-white" />
-              <span>
-                🖨️ Print {printQty} Stickers Now ({selectedItemFilter === "all" ? "All Items in Order" : activePreviewItem.productName})
-              </span>
-            </button>
-
-            {currentPO && resolvedItems.length > 1 && selectedItemFilter !== "all" && (
+            {/* Print Buttons */}
+            <div className="pt-2 space-y-2">
               <button
-                onClick={() => handleRealPhysicalPrint(true)}
-                className="flex items-center justify-center gap-2 w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-2xl shadow-xs transition-all cursor-pointer"
+                onClick={() => handleRealPhysicalPrint(false)}
+                className="flex items-center justify-center gap-2.5 w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-black rounded-2xl shadow-md transition-all hover:scale-[1.01] cursor-pointer"
               >
-                <Layers className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Print All {resolvedItems.reduce((s, i) => s + i.orderedQty, 0)} Stickers for All Items in Order</span>
+                <Printer className="w-4 h-4 text-white" />
+                <span>
+                  🖨️ Print {printQty} Stickers Now ({selectedItemFilter === "all" ? "All Items" : activePreviewItem.productName})
+                </span>
               </button>
-            )}
 
-            <button
-              onClick={handleDownloadZPL}
-              className="flex items-center justify-center gap-2 w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-2xl border border-slate-200 transition-all"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-600" />
-              <span>📥 Download File for Industrial Printers (.ZPL)</span>
-            </button>
-          </div>
-
-          {printStatus && (
-            <div className="p-3 text-xs font-bold rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{printStatus}</span>
+              {currentPO && resolvedItems.length > 1 && selectedItemFilter !== "all" && (
+                <button
+                  onClick={() => handleRealPhysicalPrint(true)}
+                  className="flex items-center justify-center gap-2 w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-2xl shadow-xs transition-all cursor-pointer"
+                >
+                  <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Print All {resolvedItems.reduce((s, i) => s + i.orderedQty, 0)} Stickers for All Items in Order</span>
+                </button>
+              )}
             </div>
-          )}
+
+            {printStatus && (
+              <div className="p-3 text-xs font-bold rounded-xl bg-emerald-100/70 text-emerald-900 border border-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{printStatus}</span>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* RIGHT COLUMN: Live Visual Render & Generated ZPL */}
+        {/* RIGHT COLUMN: Live Visual Preview & Collapsible Advanced Options */}
         <div className="space-y-4">
-          <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-3 shadow-sm">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                <QrCode className="w-3.5 h-3.5" />
-                <span>Live Sticker Preview</span>
+          {/* Live Preview Card */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-slate-900 text-white space-y-3.5 shadow-sm">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2.5">
+              <span className="text-xs font-bold text-emerald-400 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>Live Sticker Preview (छापल्यावर असा दिसेल)</span>
               </span>
-              <span className="text-[10px] text-slate-400 font-mono">{selectedPreset.dimensions}</span>
+              <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-2 py-0.5 rounded">
+                {selectedPreset.dimensions}
+              </span>
             </div>
 
-            {/* Visual Thermal Label Card Mockup with Exact Proportion */}
-            <div className="bg-white text-slate-900 p-3.5 rounded-xl border border-slate-300 shadow-inner flex items-center justify-between font-sans">
+            {/* Visual Sticker Mockup */}
+            <div className="bg-white text-slate-900 p-4 rounded-2xl border border-slate-300 shadow-inner flex items-center justify-between font-sans">
               {selectedPreset.symbology === "QR" ? (
-                <div className="flex items-center gap-3 w-full">
-                  <div className="h-20 w-20 bg-white p-1 rounded border border-slate-200 shadow-2xs flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-3.5 w-full">
+                  <div className="h-20 w-20 bg-white p-1 rounded-lg border border-slate-200 shadow-2xs flex items-center justify-center shrink-0">
                     {previewQrDataUrl ? (
                       <img
                         src={previewQrDataUrl}
@@ -1398,7 +1195,7 @@ export default function LabelPreviewer({
                     )}
                   </div>
                   <div className="flex-1 overflow-hidden space-y-1">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">VETECURA IMS</p>
+                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">VETECURA IMS</p>
                     <p className="text-sm font-black text-slate-900 leading-tight truncate">
                       {activePreviewItem?.productName || "Inventory Item"}
                     </p>
@@ -1420,44 +1217,58 @@ export default function LabelPreviewer({
                   </div>
                 </div>
               ) : (
-                <div className="w-full space-y-1.5 p-1 bg-white rounded-lg text-center">
-                  <div className="flex items-center justify-between text-[10px] font-black text-slate-900 border-b border-slate-100 pb-1">
-                    <span className="truncate max-w-[190px]">{activePreviewItem?.productName || "Inventory Item"}</span>
-                    <span className="text-emerald-700 font-mono text-[9px] bg-emerald-50 px-1 py-0.2 rounded border border-emerald-200 shrink-0">
+                <div className="w-full space-y-2 p-1 bg-white rounded-lg text-center">
+                  <div className="flex items-center justify-between text-[11px] font-black text-slate-900 border-b border-slate-100 pb-1.5">
+                    <span className="truncate max-w-[200px]">{activePreviewItem?.productName || "Inventory Item"}</span>
+                    <span className="text-emerald-700 font-mono text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
                       #1/{activePreviewItem?.orderedQty || 1}
                     </span>
                   </div>
                   <div
-                    className="w-full h-14 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-14 overflow-hidden"
+                    className="w-full h-14 px-2 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-h-14 overflow-hidden"
                     dangerouslySetInnerHTML={{
                       __html: generateCode128Svg(barcodeVal || "VET-SAMPLE-0001", 52),
                     }}
                   />
-                  <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-800 border-t border-slate-100 pt-1">
+                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-900 border-t border-slate-100 pt-1.5">
                     <span className="tracking-wider">{barcodeVal}</span>
-                    <span className="text-[9px] text-slate-500 font-sans">SKU: {activePreviewItem?.sku || "GEN"}</span>
+                    <span className="text-[10px] text-slate-500 font-sans">SKU: {activePreviewItem?.sku || "GEN"}</span>
                   </div>
                 </div>
               )}
             </div>
+
+            <p className="text-[11px] text-slate-400 text-center">
+              💡 Every printed sticker will have its own unique sequence number and razor-sharp barcode lines.
+            </p>
           </div>
 
-          {/* Raw ZPL Output Box */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <FileCode2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>Industrial Printer Code (Optional)</span>
-              </label>
-              <span className="text-[10px] text-slate-400">For Zebra & thermal printers only</span>
+          {/* Collapsible Advanced Section for Technicians only */}
+          <details className="group p-4 bg-slate-50 rounded-2xl border border-slate-200 transition-all text-slate-700">
+            <summary className="flex items-center justify-between cursor-pointer list-none text-xs font-bold text-slate-600 select-none">
+              <span className="flex items-center gap-1.5">
+                <FileCode2 className="w-3.5 h-3.5 text-slate-400" />
+                <span>Advanced: Zebra / TSC Direct Code (.ZPL)</span>
+              </span>
+              <ChevronDown className="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform" />
+            </summary>
+            <div className="pt-3 space-y-2.5">
+              <p className="text-[11px] text-slate-500">
+                You do not need this for normal printing. This raw code is only used if an IT technician configures a direct Zebra/TSC print server.
+              </p>
+              <pre className="p-3 bg-slate-950 text-emerald-400 text-[10px] font-mono rounded-xl overflow-x-auto border border-slate-800 max-h-32">
+                {selectedPreset.zplTemplate.replace(selectedPreset.defaultText, barcodeVal)}
+              </pre>
+              <button
+                type="button"
+                onClick={handleDownloadZPL}
+                className="flex items-center justify-center gap-2 w-full py-2 bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold rounded-xl border border-slate-200 transition-all cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-600" />
+                <span>📥 Download File for Industrial Printers (.ZPL)</span>
+              </button>
             </div>
-            <p className="text-[11px] text-slate-500">
-              You do not need this code for regular printing. It is only needed if your technician configures a direct Zebra print server.
-            </p>
-            <pre className="p-3 bg-slate-950 text-emerald-400 text-[10px] font-mono rounded-xl overflow-x-auto border border-slate-800 max-h-36">
-              {selectedPreset.zplTemplate.replace(selectedPreset.defaultText, barcodeVal)}
-            </pre>
-          </div>
+          </details>
         </div>
       </div>
     </div>
