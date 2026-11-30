@@ -105,6 +105,7 @@ export default function LabelPreviewer({
   const [printQty, setPrintQty] = useState<number>(12);
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>("");
   const [printStatus, setPrintStatus] = useState<string | null>(null);
+  const [previewUnitNumber, setPreviewUnitNumber] = useState<number>(1);
 
   const currentPO = availablePOs.find((p) => p.po_number === selectedPoNumber) || null;
 
@@ -154,7 +155,12 @@ export default function LabelPreviewer({
 
   useEffect(() => {
     setSelectedItemFilter("all");
+    setPreviewUnitNumber(1);
   }, [selectedPoNumber]);
+
+  useEffect(() => {
+    setPreviewUnitNumber(1);
+  }, [selectedItemFilter]);
 
   // Generate preview QR code instantly offline
   useEffect(() => {
@@ -165,9 +171,10 @@ export default function LabelPreviewer({
     } else if (currentPO) {
       const cleanPO = currentPO.po_number.replace(/[^A-Za-z0-9]/g, "");
       const cleanSku = activePreviewItem?.cleanSku || "ITEM";
+      const seqStr = String(previewUnitNumber).padStart(4, "0");
       activeVal = selectedPreset.symbology === "CODE128"
-        ? `VET-${cleanSku}-0001`
-        : `VET-${cleanPO}-${cleanSku}-0001`;
+        ? `VET-${cleanSku}-${seqStr}`
+        : `VET-${cleanPO}-${cleanSku}-${seqStr}`;
 
       if (selectedItemFilter === "all") {
         const total = resolvedItems.reduce((acc, i) => acc + i.orderedQty, 0);
@@ -183,7 +190,7 @@ export default function LabelPreviewer({
     QRCode.toDataURL(activeVal || "VETECURA", { margin: 0, width: 200 })
       .then((url) => setPreviewQrDataUrl(url))
       .catch((err) => console.error("Error generating QR", err));
-  }, [selectedPoNumber, currentPO?.po_number, selectedItemFilter, selectedPreset.code]);
+  }, [selectedPoNumber, currentPO?.po_number, selectedItemFilter, selectedPreset.code, previewUnitNumber, activePreviewItem?.cleanSku]);
 
   // Generate QR for specific code
   const handleGenerateQr = async (text: string): Promise<string> => {
@@ -1212,7 +1219,7 @@ export default function LabelPreviewer({
                     </p>
                     <div className="flex items-center justify-between text-[9px] text-slate-500 pt-0.5">
                       <span>{currentPO ? currentPO.supplier : "PharmaCare"}</span>
-                      <span className="font-bold text-emerald-700">Unit 1 of {activePreviewItem?.orderedQty || 1}</span>
+                      <span className="font-bold text-emerald-700">Unit {previewUnitNumber} of {activePreviewItem?.orderedQty || 1}</span>
                     </div>
                   </div>
                 </div>
@@ -1221,7 +1228,7 @@ export default function LabelPreviewer({
                   <div className="flex items-center justify-between text-[11px] font-black text-slate-900 border-b border-slate-100 pb-1.5">
                     <span className="truncate max-w-[200px]">{activePreviewItem?.productName || "Inventory Item"}</span>
                     <span className="text-emerald-700 font-mono text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 shrink-0">
-                      #1/{activePreviewItem?.orderedQty || 1}
+                      #{previewUnitNumber}/{activePreviewItem?.orderedQty || 1}
                     </span>
                   </div>
                   <div
@@ -1236,6 +1243,32 @@ export default function LabelPreviewer({
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Interactive Unit Test-Scan Navigator */}
+            <div className="flex items-center justify-between bg-slate-900/95 border border-slate-800 px-3 py-2 rounded-xl text-xs">
+              <span className="text-slate-300 font-semibold text-[11px]">Test-Scan Any Unit:</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPreviewUnitNumber((prev) => Math.max(1, prev - 1))}
+                  disabled={previewUnitNumber <= 1}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white text-[11px] font-bold cursor-pointer transition-colors"
+                >
+                  ◀ Prev
+                </button>
+                <span className="font-mono font-bold text-emerald-400 text-xs px-1 min-w-[75px] text-center">
+                  #{previewUnitNumber} of {activePreviewItem?.orderedQty || 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewUnitNumber((prev) => Math.min(activePreviewItem?.orderedQty || 500, prev + 1))}
+                  disabled={previewUnitNumber >= (activePreviewItem?.orderedQty || 500)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 active:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white text-[11px] font-bold cursor-pointer transition-colors"
+                >
+                  Next ▶
+                </button>
+              </div>
             </div>
 
             <p className="text-[11px] text-slate-400 text-center">
