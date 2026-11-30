@@ -101,7 +101,7 @@ export default function LabelPreviewer({
   const [selectedPreset, setSelectedPreset] = useState<Preset>(PRESETS[0]);
   const [barcodeVal, setBarcodeVal] = useState<string>("");
   const [printLayoutMode, setPrintLayoutMode] = useState<"sheet_4x6" | "thermal_roll">("sheet_4x6");
-  const [sheet4x6Grid, setSheet4x6Grid] = useState<12 | 10>(12);
+  const [sheet4x6Grid, setSheet4x6Grid] = useState<18 | 15 | 12 | 10>(12);
   const [printQty, setPrintQty] = useState<number>(12);
   const [previewQrDataUrl, setPreviewQrDataUrl] = useState<string>("");
   const [printStatus, setPrintStatus] = useState<string | null>(null);
@@ -279,8 +279,9 @@ export default function LabelPreviewer({
     );
 
     const is4x6 = printLayoutMode === "sheet_4x6";
-    const is10 = sheet4x6Grid === 10;
-    const perPage = is4x6 ? (is10 ? 10 : 12) : 1;
+    const cols = (sheet4x6Grid === 18 || sheet4x6Grid === 15) ? 3 : 2;
+    const rows = (sheet4x6Grid === 10 || sheet4x6Grid === 15) ? 5 : 6;
+    const perPage = is4x6 ? sheet4x6Grid : 1;
 
     const renderLabelItem = (item: any) => {
       if (item.isLineBarcode) {
@@ -403,19 +404,19 @@ export default function LabelPreviewer({
       }
       .grid-container {
         display: grid;
-        grid-template-columns: repeat(2, 46.5mm);
-        grid-auto-rows: ${is10 ? "28.2mm" : "23.3mm"};
-        gap: 1.5mm 2.2mm;
+        grid-template-columns: repeat(${cols}, ${cols === 3 ? "30.5mm" : "46.5mm"});
+        grid-auto-rows: ${rows === 5 ? "28.2mm" : "23.3mm"};
+        gap: 1.5mm ${cols === 3 ? "1.8mm" : "2.2mm"};
         justify-content: center;
         width: 100%;
       }
       .label-box {
-        width: 46.5mm;
-        height: ${is10 ? "28.2mm" : "23.3mm"};
+        width: ${cols === 3 ? "30.5mm" : "46.5mm"};
+        height: ${rows === 5 ? "28.2mm" : "23.3mm"};
         border: 0.5pt dashed #cbd5e1; /* Faint cut guidelines */
         border-radius: 1.5mm;
         background: #ffffff;
-        padding: 1.5mm 1.5mm;
+        padding: ${cols === 3 ? "1mm 1mm" : "1.5mm 1.5mm"};
         box-sizing: border-box;
         overflow: hidden;
         break-inside: avoid;
@@ -435,24 +436,24 @@ export default function LabelPreviewer({
         line-height: 1.1;
       }
       .line-barcode-label .prod-title {
-        font-size: 6pt;
+        font-size: ${cols === 3 ? "5pt" : "6pt"};
         font-weight: 800;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 34mm;
+        max-width: ${cols === 3 ? "20mm" : "34mm"};
         color: #0f172a;
       }
       .line-barcode-label .prod-unit-tag {
-        font-size: 5.5pt;
+        font-size: ${cols === 3 ? "4.5pt" : "5.5pt"};
         font-weight: 900;
         color: #059669;
       }
       .line-barcode-label .barcode-graphic-col {
         width: 100%;
-        height: ${is10 ? "13.5mm" : "11mm"};
-        padding: 0 1.2mm; /* Clear quiet zone buffer from cut border */
-        margin: 0.5mm 0;
+        height: ${rows === 5 ? (cols === 3 ? "14.5mm" : "13.5mm") : (cols === 3 ? "11.5mm" : "11mm")};
+        padding: 0 ${cols === 3 ? "0.4mm" : "1.2mm"}; /* Clear quiet zone buffer from cut border */
+        margin: 0.4mm 0;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -472,26 +473,26 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .barcode-text {
         font-family: monospace, Courier, monospace;
-        font-size: 6.5pt;
+        font-size: ${cols === 3 ? "5.5pt" : "6.5pt"};
         font-weight: 900;
         color: #000000;
-        letter-spacing: 0.5px;
+        letter-spacing: ${cols === 3 ? "0px" : "0.5px"};
       }
       .line-barcode-label .sku-po-tag {
-        font-size: 5.5pt;
+        font-size: ${cols === 3 ? "4.8pt" : "5.5pt"};
         color: #475569;
         font-weight: 700;
       }
       .qr-barcode-label .label-inner {
         display: flex;
         align-items: center;
-        gap: 2mm;
+        gap: ${cols === 3 ? "1.2mm" : "2mm"};
         height: 100%;
         width: 100%;
       }
       .qr-barcode-label .qr-col {
-        width: 18mm;
-        height: 18mm;
+        width: ${cols === 3 ? (rows === 5 ? "16mm" : "13.5mm") : (rows === 5 ? "20mm" : "18mm")};
+        height: ${cols === 3 ? (rows === 5 ? "16mm" : "13.5mm") : (rows === 5 ? "20mm" : "18mm")};
         flex-shrink: 0;
       }
       .qr-barcode-label .qr-image {
@@ -508,7 +509,7 @@ export default function LabelPreviewer({
         height: 100%;
       }
       .qr-barcode-label .prod-name {
-        font-size: 6pt;
+        font-size: ${cols === 3 ? "5.2pt" : "6pt"};
         font-weight: 800;
         line-height: 1.1;
         white-space: nowrap;
@@ -516,17 +517,17 @@ export default function LabelPreviewer({
         text-overflow: ellipsis;
       }
       .qr-barcode-label .prod-sku {
-        font-size: 5.5pt;
+        font-size: ${cols === 3 ? "4.8pt" : "5.5pt"};
         color: #059669;
         font-weight: bold;
       }
       .qr-barcode-label .barcode-num {
-        font-size: 6pt;
+        font-size: ${cols === 3 ? "5.2pt" : "6pt"};
         font-weight: 900;
         font-family: monospace;
       }
       .qr-barcode-label .footer-meta {
-        font-size: 5pt;
+        font-size: ${cols === 3 ? "4.5pt" : "5pt"};
         color: #64748b;
         display: flex;
         justify-content: space-between;
@@ -743,7 +744,7 @@ export default function LabelPreviewer({
           <div class="no-print-bar">
             <div>
               <strong>Vetecura Barcode Stickers (${totalToPrint} Stickers)</strong>
-              <div style="font-size: 11px; opacity: 0.85;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers / 2 Columns` : `${selectedPreset.dimensions} Continuous Roll`} &bull; Ready to Print</div>
+              <div style="font-size: 11px; opacity: 0.85;">Format: ${is4x6 ? `4 × 6″ Sheet (10.16 × 15.24 cm) — ${perPage} Stickers (${cols} Columns × ${rows} Rows)` : `${selectedPreset.dimensions} Continuous Roll`} &bull; Ready to Print</div>
             </div>
             <button onclick="window.print()">🖨️ Click to Print Stickers</button>
           </div>
@@ -955,7 +956,7 @@ export default function LabelPreviewer({
                       </div>
                       <div>
                         <p className="text-xs font-black">4 × 6″ Sticker Sheet</p>
-                        <p className="text-[10px] text-slate-500">10.16 × 15.24 cm (2 Columns)</p>
+                        <p className="text-[10px] text-slate-500">10.16 × 15.24 cm ({sheet4x6Grid >= 15 ? "3 Columns" : "2 Columns"})</p>
                       </div>
                     </div>
                   </div>
@@ -995,25 +996,30 @@ export default function LabelPreviewer({
 
               {/* 4x6 Grid Sub-toggle */}
               {printLayoutMode === "sheet_4x6" && (
-                <div className="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Stickers per 4×6 Sheet:
-                  </span>
-                  <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
+                <div className="mt-2.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Stickers per 4×6 Sheet:
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-semibold">
+                      {sheet4x6Grid >= 15 ? "3 Columns (30.5mm width)" : "2 Columns (46.5mm width)"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white p-1 rounded-lg border border-slate-200">
                     <button
                       type="button"
                       onClick={() => {
                         setSheet4x6Grid(12);
                         setPrintQty(12);
                       }}
-                      className={`px-3 py-1 text-[11px] font-black rounded-md transition-all cursor-pointer ${
+                      className={`px-2 py-1.5 text-[11px] font-black rounded-md transition-all cursor-pointer text-center ${
                         sheet4x6Grid === 12
                           ? "bg-emerald-600 text-white shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900"
+                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                       }`}
                     >
-                      12 Stickers (2 Cols × 6 Rows)
+                      12 (2 Cols × 6)
                     </button>
                     <button
                       type="button"
@@ -1021,13 +1027,41 @@ export default function LabelPreviewer({
                         setSheet4x6Grid(10);
                         setPrintQty(10);
                       }}
-                      className={`px-3 py-1 text-[11px] font-black rounded-md transition-all cursor-pointer ${
+                      className={`px-2 py-1.5 text-[11px] font-black rounded-md transition-all cursor-pointer text-center ${
                         sheet4x6Grid === 10
                           ? "bg-emerald-600 text-white shadow-2xs"
-                          : "text-slate-600 hover:text-slate-900"
+                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                       }`}
                     >
-                      10 Stickers (2 Cols × 5 Rows)
+                      10 (2 Cols × 5)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheet4x6Grid(18);
+                        setPrintQty(18);
+                      }}
+                      className={`px-2 py-1.5 text-[11px] font-black rounded-md transition-all cursor-pointer text-center ${
+                        sheet4x6Grid === 18
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                      }`}
+                    >
+                      18 (3 Cols × 6)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSheet4x6Grid(15);
+                        setPrintQty(15);
+                      }}
+                      className={`px-2 py-1.5 text-[11px] font-black rounded-md transition-all cursor-pointer text-center ${
+                        sheet4x6Grid === 15
+                          ? "bg-emerald-600 text-white shadow-2xs"
+                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                      }`}
+                    >
+                      15 (3 Cols × 5)
                     </button>
                   </div>
                 </div>
@@ -1181,8 +1215,10 @@ export default function LabelPreviewer({
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>Live Sticker Preview</span>
               </span>
-              <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-2 py-0.5 rounded">
-                {selectedPreset.dimensions}
+              <span className="text-[10px] text-slate-300 font-mono bg-slate-800 px-2 py-0.5 rounded">
+                {printLayoutMode === "sheet_4x6"
+                  ? `${sheet4x6Grid >= 15 ? "30.5" : "46.5"} × ${sheet4x6Grid === 10 || sheet4x6Grid === 15 ? "28.2" : "23.3"} mm (${sheet4x6Grid >= 15 ? "3 Cols" : "2 Cols"})`
+                  : selectedPreset.dimensions}
               </span>
             </div>
 
