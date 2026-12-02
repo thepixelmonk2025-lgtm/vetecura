@@ -187,7 +187,7 @@ export default function LabelPreviewer({
     }
     setBarcodeVal(activeVal);
 
-    QRCode.toDataURL(activeVal || "VETECURA", { margin: 0, width: 200 })
+    QRCode.toDataURL(activeVal || "VETECURA", { margin: 1, width: 220, errorCorrectionLevel: "M" })
       .then((url) => setPreviewQrDataUrl(url))
       .catch((err) => console.error("Error generating QR", err));
   }, [selectedPoNumber, currentPO?.po_number, selectedItemFilter, selectedPreset.code, previewUnitNumber, activePreviewItem?.cleanSku]);
@@ -195,7 +195,7 @@ export default function LabelPreviewer({
   // Generate QR for specific code
   const handleGenerateQr = async (text: string): Promise<string> => {
     try {
-      return await QRCode.toDataURL(text, { margin: 0, width: 220 });
+      return await QRCode.toDataURL(text, { margin: 1, width: 240, errorCorrectionLevel: "M" });
     } catch (e) {
       return "";
     }
@@ -486,14 +486,15 @@ export default function LabelPreviewer({
       .qr-barcode-label .label-inner {
         display: flex;
         align-items: center;
-        gap: ${cols === 3 ? "1.2mm" : "2mm"};
+        gap: ${cols === 3 ? "1.1mm" : "2mm"};
         height: 100%;
         width: 100%;
       }
       .qr-barcode-label .qr-col {
-        width: ${cols === 3 ? (rows === 5 ? "16mm" : "13.5mm") : (rows === 5 ? "20mm" : "18mm")};
-        height: ${cols === 3 ? (rows === 5 ? "16mm" : "13.5mm") : (rows === 5 ? "20mm" : "18mm")};
+        width: ${cols === 3 ? (rows === 5 ? "15mm" : "14mm") : (rows === 5 ? "20mm" : "18mm")};
+        height: ${cols === 3 ? (rows === 5 ? "15mm" : "14mm") : (rows === 5 ? "20mm" : "18mm")};
         flex-shrink: 0;
+        background: #ffffff;
       }
       .qr-barcode-label .qr-image {
         width: 100%;
@@ -507,6 +508,14 @@ export default function LabelPreviewer({
         flex-direction: column;
         justify-content: space-between;
         height: 100%;
+        overflow: hidden;
+      }
+      .qr-barcode-label .brand {
+        font-size: ${cols === 3 ? "4.2pt" : "5.2pt"};
+        font-weight: 900;
+        color: #64748b;
+        letter-spacing: 0.3px;
+        line-height: 1;
       }
       .qr-barcode-label .prod-name {
         font-size: ${cols === 3 ? "5.2pt" : "6pt"};
@@ -515,22 +524,44 @@ export default function LabelPreviewer({
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        color: #0f172a;
       }
       .qr-barcode-label .prod-sku {
-        font-size: ${cols === 3 ? "4.8pt" : "5.5pt"};
+        font-size: ${cols === 3 ? "4.6pt" : "5.5pt"};
         color: #059669;
         font-weight: bold;
+        line-height: 1.1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .qr-barcode-label .barcode-num {
-        font-size: ${cols === 3 ? "5.2pt" : "6pt"};
+        font-size: ${cols === 3 ? "4.4pt" : "5.8pt"};
         font-weight: 900;
         font-family: monospace;
+        line-height: 1.1;
+        word-break: break-all;
+        overflow-wrap: anywhere;
+        color: #000000;
       }
       .qr-barcode-label .footer-meta {
-        font-size: ${cols === 3 ? "4.5pt" : "5pt"};
+        font-size: ${cols === 3 ? "4.2pt" : "5pt"};
         color: #64748b;
         display: flex;
         justify-content: space-between;
+        align-items: center;
+        gap: 0.8mm;
+        line-height: 1;
+      }
+      .qr-barcode-label .po-num {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .qr-barcode-label .index {
+        font-weight: 900;
+        color: #059669;
+        flex-shrink: 0;
       }
       @media screen {
         body {
@@ -698,6 +729,14 @@ export default function LabelPreviewer({
         flex-direction: column;
         justify-content: space-between;
         height: 100%;
+        overflow: hidden;
+      }
+      .qr-barcode-label .brand {
+        font-size: 5pt;
+        font-weight: 900;
+        color: #64748b;
+        letter-spacing: 0.4px;
+        line-height: 1;
       }
       .prod-name {
         font-size: 7.5pt;
@@ -714,10 +753,12 @@ export default function LabelPreviewer({
         font-family: monospace;
       }
       .barcode-num {
-        font-size: 7.5pt;
+        font-size: 7pt;
         font-weight: 900;
         font-family: monospace;
         color: #000000;
+        word-break: break-all;
+        line-height: 1.1;
       }
       .footer-meta {
         font-size: 6pt;
@@ -1064,6 +1105,18 @@ export default function LabelPreviewer({
                       15 (3 Cols × 5)
                     </button>
                   </div>
+                  {sheet4x6Grid >= 15 && selectedPreset.symbology === "CODE128" && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] text-amber-900 font-semibold">
+                      <span>3-Column (30.5mm) works best with QR Code for mobile camera scanning.</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPreset(PRESETS[1])}
+                        className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 cursor-pointer"
+                      >
+                        Switch to QR
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
