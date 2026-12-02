@@ -297,7 +297,6 @@ export default function LabelPreviewer({
               </div>
               <div class="prod-footer-row">
                 <span class="barcode-text">${item.unitBarcode}</span>
-                <span class="sku-po-tag">SKU: ${item.sku}</span>
               </div>
             </div>
           </div>
@@ -310,9 +309,7 @@ export default function LabelPreviewer({
                 <img src="${item.qrDataUrl}" alt="QR" class="qr-image" />
               </div>
               <div class="info-col">
-                <div class="brand">VETECURA IMS</div>
                 <div class="prod-name" title="${item.productName}">${item.productName}</div>
-                <div class="prod-sku">SKU: ${item.sku}</div>
                 <div class="barcode-num">${item.unitBarcode}</div>
                 <div class="footer-meta">
                   <span class="po-num">${poLabel}</span>
@@ -467,7 +464,7 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .prod-footer-row {
         display: flex;
-        justify-content: space-between;
+        justify-content: center;
         align-items: center;
         line-height: 1;
       }
@@ -506,40 +503,26 @@ export default function LabelPreviewer({
         min-width: 0;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: center;
+        gap: ${cols === 3 ? "1.3mm" : "1.6mm"};
         height: 100%;
         overflow: hidden;
       }
-      .qr-barcode-label .brand {
-        font-size: ${cols === 3 ? "4.2pt" : "5.2pt"};
-        font-weight: 900;
-        color: #64748b;
-        letter-spacing: 0.3px;
-        line-height: 1;
-      }
       .qr-barcode-label .prod-name {
-        font-size: ${cols === 3 ? "5.2pt" : "6pt"};
+        font-size: ${cols === 3 ? "5.6pt" : "6.5pt"};
         font-weight: 800;
-        line-height: 1.1;
-        white-space: nowrap;
+        line-height: 1.15;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
         overflow: hidden;
-        text-overflow: ellipsis;
         color: #0f172a;
       }
-      .qr-barcode-label .prod-sku {
-        font-size: ${cols === 3 ? "4.6pt" : "5.5pt"};
-        color: #059669;
-        font-weight: bold;
-        line-height: 1.1;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
       .qr-barcode-label .barcode-num {
-        font-size: ${cols === 3 ? "4.4pt" : "5.8pt"};
+        font-size: ${cols === 3 ? "4.7pt" : "6pt"};
         font-weight: 900;
         font-family: monospace;
-        line-height: 1.1;
+        line-height: 1.15;
         word-break: break-all;
         overflow-wrap: anywhere;
         color: #000000;
@@ -688,7 +671,7 @@ export default function LabelPreviewer({
       }
       .line-barcode-label .prod-footer-row {
         display: flex;
-        justify-content: space-between;
+        justify-content: center;
         align-items: center;
       }
       .line-barcode-label .barcode-text {
@@ -727,16 +710,10 @@ export default function LabelPreviewer({
         min-width: 0;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        justify-content: center;
+        gap: 1.5mm;
         height: 100%;
         overflow: hidden;
-      }
-      .qr-barcode-label .brand {
-        font-size: 5pt;
-        font-weight: 900;
-        color: #64748b;
-        letter-spacing: 0.4px;
-        line-height: 1;
       }
       .prod-name {
         font-size: 7.5pt;
@@ -745,12 +722,6 @@ export default function LabelPreviewer({
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-      }
-      .prod-sku {
-        font-size: 6pt;
-        font-weight: bold;
-        color: #333333;
-        font-family: monospace;
       }
       .barcode-num {
         font-size: 7pt;
@@ -1290,15 +1261,11 @@ export default function LabelPreviewer({
                       <div className="text-[10px] text-slate-400">Loading...</div>
                     )}
                   </div>
-                  <div className="flex-1 overflow-hidden space-y-1">
-                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">VETECURA IMS</p>
+                  <div className="flex-1 overflow-hidden space-y-1.5">
                     <p className="text-sm font-black text-slate-900 leading-tight truncate">
                       {activePreviewItem?.productName || "Inventory Item"}
                     </p>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-200">
-                        SKU: {activePreviewItem?.sku || "GEN"}
-                      </span>
                       <span className="text-[10px] font-bold text-slate-500">
                         {selectedPoNumber !== "manual" ? selectedPoNumber : "SAMPLE-ORDER"}
                       </span>
@@ -1326,9 +1293,8 @@ export default function LabelPreviewer({
                       __html: generateCode128Svg(barcodeVal || "VET-SAMPLE-0001", 52),
                     }}
                   />
-                  <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-900 border-t border-slate-100 pt-1.5">
+                  <div className="flex items-center justify-center text-[11px] font-mono font-bold text-slate-900 border-t border-slate-100 pt-1.5">
                     <span className="tracking-wider">{barcodeVal}</span>
-                    <span className="text-[10px] text-slate-500 font-sans">SKU: {activePreviewItem?.sku || "GEN"}</span>
                   </div>
                 </div>
               )}
