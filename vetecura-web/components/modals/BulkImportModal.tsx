@@ -178,7 +178,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             const category = String(rowMap["category"] || "General").trim().slice(0, 100) || "General";
             const unit = (String(rowMap["unit"] || "unit").trim().toLowerCase().slice(0, 20)) || "unit";
             const reorder_level = parseInt(String(rowMap["reorderlevel"] || "0"), 10) || 0;
-            const unit_price = parseFloat(String(rowMap["unitprice"] || rowMap["unitpriceinr"] || rowMap["price"] || "0")) || 0;
+            const unit_price = parseFloat(String(rowMap["unitprice"] || rowMap["unitpriceinr"] || rowMap["price"] || rowMap["purchaserate"] || rowMap["rate"] || "0")) || 0;
             const manufacturer_barcode = String(rowMap["manufacturerbarcode"] || rowMap["barcode"] || "").trim().slice(0, 100);
             const batchVal = String(rowMap["isbatchtracked"] || rowMap["isbatchtrackedyesno"] || "YES").trim().toUpperCase();
             const is_batch_tracked = batchVal !== "NO" && batchVal !== "FALSE" && batchVal !== "0";
