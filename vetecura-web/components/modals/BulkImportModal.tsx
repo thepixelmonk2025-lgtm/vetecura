@@ -55,84 +55,68 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       fileName = "vetecura_products_bulk_template.xlsx";
       sampleData = [
         {
-          "SKU (Mandatory)": "VET-AMOX-500",
-          "Product Name (Mandatory)": "Amoxicillin 500mg Capsules",
+          "SKU": "VET-AMOX-500",
+          "Product Name": "Amoxicillin 500mg Capsules",
           "Category": "Pharmaceuticals",
           "Unit": "box",
-          "Reorder Level": 50,
-          "Unit Price (INR)": 145.0,
-          "Manufacturer Barcode": "8901234567890",
-          "Is Batch Tracked (YES/NO)": "YES",
+          "Price": 145.0,
         },
         {
-          "SKU (Mandatory)": "VET-RABV-001",
-          "Product Name (Mandatory)": "Anti-Rabies Vaccine 2ml",
+          "SKU": "VET-RABV-001",
+          "Product Name": "Anti-Rabies Vaccine 2ml",
           "Category": "Vaccines",
           "Unit": "vial",
-          "Reorder Level": 25,
-          "Unit Price (INR)": 380.0,
-          "Manufacturer Barcode": "8901234567891",
-          "Is Batch Tracked (YES/NO)": "YES",
+          "Price": 380.0,
         },
         {
-          "SKU (Mandatory)": "VET-SURG-GLV-M",
-          "Product Name (Mandatory)": "Surgical Latex Gloves (Medium)",
+          "SKU": "VET-SURG-GLV-M",
+          "Product Name": "Surgical Latex Gloves (Medium)",
           "Category": "Consumables",
           "Unit": "box",
-          "Reorder Level": 100,
-          "Unit Price (INR)": 85.0,
-          "Manufacturer Barcode": "8901234567892",
-          "Is Batch Tracked (YES/NO)": "NO",
+          "Price": 85.0,
         },
         {
-          "SKU (Mandatory)": "VET-IV-SAL-500",
-          "Product Name (Mandatory)": "Normal Saline 0.9% IV 500ml",
+          "SKU": "VET-IV-SAL-500",
+          "Product Name": "Normal Saline 0.9% IV 500ml",
           "Category": "General",
           "Unit": "bottle",
-          "Reorder Level": 75,
-          "Unit Price (INR)": 45.0,
-          "Manufacturer Barcode": "8901234567893",
-          "Is Batch Tracked (YES/NO)": "YES",
+          "Price": 45.0,
         },
       ];
     } else if (entityType === "suppliers") {
       fileName = "vetecura_suppliers_bulk_template.xlsx";
       sampleData = [
         {
-          "Supplier Name (Mandatory)": "PharmaCare Laboratories",
-          "Contact Person": "Dr. Rajesh Patil",
-          "Phone": "+91 9822012345",
+          "Supplier Name": "PharmaCare Laboratories",
+          "Contact": "Dr. Rajesh Patil",
+          "Phone": "9822012345",
           "Email": "orders@pharmacare.com",
-          "Address": "Plot 42, MIDC Industrial Area, Pune, Maharashtra",
-          "GSTIN": "27AABCP1234F1Z5",
+          "GST": "27AABCP1234F1Z5",
         },
         {
-          "Supplier Name (Mandatory)": "BioHealth Formulations Ltd",
-          "Contact Person": "Anita Kulkarni",
-          "Phone": "+91 9422098765",
+          "Supplier Name": "BioHealth Formulations Ltd",
+          "Contact": "Anita Kulkarni",
+          "Phone": "9422098765",
           "Email": "supply@biohealth.co.in",
-          "Address": "Sector 18, Wagle Estate, Thane, Mumbai",
-          "GSTIN": "27AAACZ9876E1ZT",
+          "GST": "27AAACZ9876E1ZT",
         },
       ];
     } else {
       fileName = "vetecura_customers_bulk_template.xlsx";
       sampleData = [
         {
-          "Customer / Hospital Name (Mandatory)": "Regional Hospital Clinic",
-          "Contact Person": "Dr. Sharma",
-          "Phone": "+91 9876543210",
+          "Customer Name": "Regional Hospital Clinic",
+          "Contact": "Dr. Sharma",
+          "Phone": "9876543210",
           "Email": "purchases@regionalclinic.org",
-          "Address": "Civil Hospital Road, Nashik, Maharashtra",
-          "GSTIN": "27AAACR1122C1ZR",
+          "GST": "27AAACR1122C1ZR",
         },
         {
-          "Customer / Hospital Name (Mandatory)": "City Care Animal Healthcare",
-          "Contact Person": "Dr. Deshmukh",
-          "Phone": "+91 9823055443",
+          "Customer Name": "City Care Animal Healthcare",
+          "Contact": "Dr. Deshmukh",
+          "Phone": "9823055443",
           "Email": "admin@citycarevet.com",
-          "Address": "Station Road, Chhatrapati Sambhajinagar",
-          "GSTIN": "27AABBD4433D1ZS",
+          "GST": "27AABBD4433D1ZS",
         },
       ];
     }
@@ -382,10 +366,18 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             <div>
               <p className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
                 <FileText className="w-4 h-4 text-emerald-600" />
-                <span>Step 1: Download Sample Excel Template</span>
+                <span>Step 1: Download Simple Excel Template</span>
               </p>
               <p className="text-[11px] text-emerald-800 mt-0.5">
-                Use our pre-formatted template with column headers and sample data.
+                {entityType === "products" && (
+                  <>Required: <strong>SKU, Product Name</strong> · Optional: Category, Unit, Price</>
+                )}
+                {entityType === "suppliers" && (
+                  <>Required: <strong>Supplier Name</strong> · Optional: Contact, Phone, Email, GST</>
+                )}
+                {entityType === "customers" && (
+                  <>Required: <strong>Customer Name</strong> · Optional: Contact, Phone, Email, GST</>
+                )}
               </p>
             </div>
             <button
@@ -492,11 +484,10 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           {/* Status Message */}
           {statusMessage && (
             <div
-              className={`p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 ${
-                statusMessage.type === "success"
+              className={`p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 ${statusMessage.type === "success"
                   ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                   : "bg-red-50 text-red-800 border border-red-200"
-              }`}
+                }`}
             >
               {statusMessage.type === "success" ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
