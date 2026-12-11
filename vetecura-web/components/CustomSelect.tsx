@@ -32,6 +32,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const MAX_RENDERED_OPTIONS = 100;
+
   // Normalize options to SelectOption format
   const normalizedOptions: SelectOption[] = useMemo(() => options.map((opt) =>
     typeof opt === "string" ? { value: opt, label: opt } : opt
@@ -46,7 +48,15 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     );
   }, [normalizedOptions, searchQuery]);
 
-  const selectedOption = normalizedOptions.find((opt) => opt.value === value);
+  const visibleOptions = useMemo(
+    () => filteredOptions.slice(0, MAX_RENDERED_OPTIONS),
+    [filteredOptions]
+  );
+
+  const selectedOption = useMemo(
+    () => normalizedOptions.find((opt) => opt.value === value),
+    [normalizedOptions, value]
+  );
 
   // Detect whether to open upward or downward based on viewport position
   useEffect(() => {
@@ -171,42 +181,49 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           </div>
 
           <div className="overflow-y-auto space-y-1">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => {
-                const isSelected = option.value === value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => {
-                      onChange(option.value);
-                      setIsOpen(false);
-                    }}
-                    className={`w-full px-3.5 py-2.5 text-left rounded-xl flex items-center justify-between text-xs transition-all ${
-                      isSelected
-                        ? "bg-slate-900 text-white font-bold shadow-xs"
-                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                    }`}
-                  >
-                    <div className="flex flex-col truncate pr-2">
-                      <span className="truncate">{option.label}</span>
-                      {option.sublabel && (
-                        <span
-                          className={`text-[10px] truncate mt-0.5 ${
-                            isSelected ? "text-slate-300" : "text-slate-400"
-                          }`}
-                        >
-                          {option.sublabel}
-                        </span>
-                      )}
-                    </div>
+            {visibleOptions.length > 0 ? (
+              <>
+                {visibleOptions.map((option) => {
+                  const isSelected = option.value === value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => {
+                        onChange(option.value);
+                        setIsOpen(false);
+                      }}
+                      className={`w-full px-3.5 py-2.5 text-left rounded-xl flex items-center justify-between text-xs transition-all ${
+                        isSelected
+                          ? "bg-slate-900 text-white font-bold shadow-xs"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                      }`}
+                    >
+                      <div className="flex flex-col truncate pr-2">
+                        <span className="truncate">{option.label}</span>
+                        {option.sublabel && (
+                          <span
+                            className={`text-[10px] truncate mt-0.5 ${
+                              isSelected ? "text-slate-300" : "text-slate-400"
+                            }`}
+                          >
+                            {option.sublabel}
+                          </span>
+                        )}
+                      </div>
 
-                    {isSelected && (
-                      <Check className="w-4 h-4 text-emerald-400 shrink-0 ml-2" />
-                    )}
-                  </button>
-                );
-              })
+                      {isSelected && (
+                        <Check className="w-4 h-4 text-emerald-400 shrink-0 ml-2" />
+                      )}
+                    </button>
+                  );
+                })}
+                {filteredOptions.length > MAX_RENDERED_OPTIONS && (
+                  <div className="px-3 py-2 text-[10px] font-semibold text-slate-400 text-center border-t border-slate-100">
+                    Showing top {MAX_RENDERED_OPTIONS} of {filteredOptions.length.toLocaleString()} matches — type name or SKU to filter
+                  </div>
+                )}
+              </>
             ) : (
               <div className="text-center py-4 text-xs text-slate-400 font-medium">
                 No results found

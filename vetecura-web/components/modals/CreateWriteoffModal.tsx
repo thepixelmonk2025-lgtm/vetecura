@@ -38,15 +38,18 @@ export const CreateWriteoffModal: React.FC<CreateWriteoffModalProps> = ({
   const [uploadMode, setUploadMode] = useState<"upload" | "url">("upload");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!isOpen) return null;
-
-  const productOptions = products.map((p) => ({
+  const productOptions = React.useMemo(() => products.map((p) => ({
     value: p.id,
     label: p.name,
     sublabel: `SKU: ${p.sku}`,
-  }));
+  })), [products]);
 
-  const selectedProduct = products.find((p) => p.id === (selectedProductId || products[0]?.id)) || products[0];
+  const selectedProduct = React.useMemo(
+    () => products.find((p) => p.id === (selectedProductId || products[0]?.id)) || products[0],
+    [products, selectedProductId]
+  );
+
+  if (!isOpen) return null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

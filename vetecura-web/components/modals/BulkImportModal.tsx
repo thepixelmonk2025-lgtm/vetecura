@@ -154,8 +154,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     const reader = new FileReader();
     reader.onload = (evt) => {
       try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: "binary" });
+        const buffer = evt.target?.result;
+        const wb = XLSX.read(buffer, { type: "array" });
         const sheetName = wb.SheetNames[0];
         const ws = wb.Sheets[sheetName];
         const rawJson: any[] = XLSX.utils.sheet_to_json(ws, { defval: "" });
@@ -166,33 +166,41 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           return;
         }
 
+        const headerCache: Record<string, string> = {};
+        const getCleanHeader = (k: string) => {
+          if (!(k in headerCache)) headerCache[k] = cleanKey(k);
+          return headerCache[k];
+        };
+
         const normalized: any[] = [];
+        const productDedupIndex = new Map<string, number>();
         let invalid = 0;
 
         rawJson.forEach((row) => {
           const keys = Object.keys(row);
           const rowMap: Record<string, any> = {};
-          keys.forEach((k) => {
-            rowMap[cleanKey(k)] = row[k];
-          });
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            rowMap[getCleanHeader(k)] = row[k];
+          }
 
           if (entityType === "products") {
             const sku = String(
               rowMap["sku"] || rowMap["skumandatory"] || rowMap["itemcode"] || rowMap["productcode"] || ""
-            ).trim();
+            ).trim().slice(0, 60);
             const name = String(
               rowMap["productname"] || rowMap["productnamemandatory"] || rowMap["name"] || rowMap["itemname"] || ""
-            ).trim();
-            const category = String(rowMap["category"] || "General").trim();
-            const unit = String(rowMap["unit"] || "unit").trim().toLowerCase();
+            ).trim().slice(0, 200);
+            const category = String(rowMap["category"] || "General").trim().slice(0, 100) || "General";
+            const unit = (String(rowMap["unit"] || "unit").trim().toLowerCase().slice(0, 20)) || "unit";
             const reorder_level = parseInt(String(rowMap["reorderlevel"] || "0"), 10) || 0;
             const unit_price = parseFloat(String(rowMap["unitprice"] || rowMap["unitpriceinr"] || rowMap["price"] || "0")) || 0;
-            const manufacturer_barcode = String(rowMap["manufacturerbarcode"] || rowMap["barcode"] || "").trim();
+            const manufacturer_barcode = String(rowMap["manufacturerbarcode"] || rowMap["barcode"] || "").trim().slice(0, 100);
             const batchVal = String(rowMap["isbatchtracked"] || rowMap["isbatchtrackedyesno"] || "YES").trim().toUpperCase();
             const is_batch_tracked = batchVal !== "NO" && batchVal !== "FALSE" && batchVal !== "0";
 
             if (sku && name) {
-              normalized.push({
+              const entry = {
                 sku,
                 name,
                 category,
@@ -201,7 +209,15 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 unit_price,
                 manufacturer_barcode: manufacturer_barcode || undefined,
                 is_batch_tracked,
-              });
+              };
+              const lowerSku = sku.toLowerCase();
+              const existingIdx = productDedupIndex.get(lowerSku);
+              if (existingIdx !== undefined) {
+                normalized[existingIdx] = entry;
+              } else {
+                productDedupIndex.set(lowerSku, normalized.length);
+                normalized.push(entry);
+              }
             } else {
               invalid++;
             }
@@ -266,7 +282,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       }
     };
 
-    reader.readAsBinaryString(selected);
+    reader.readAsArrayBuffer(selected);
   };
 
   // 3. Submit Bulk Data in Chunks to prevent network / payload limits

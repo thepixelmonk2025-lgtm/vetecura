@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Edit3, Lock, X, CheckCircle2, FileText, Layers, Building2, Package, Warehouse, Plus, Trash2 } from "lucide-react";
 import { PurchaseOrderRow, SalesOrderRow, RackItem, Supplier, Product } from "../types";
 import { CustomSelect } from "../CustomSelect";
@@ -37,6 +37,11 @@ export const EditEntityModal: React.FC<EditEntityModalProps> = ({
       setError("");
     }
   }, [data, isOpen]);
+
+  const productOptions = useMemo(
+    () => products.map((p) => ({ value: p.id, label: `${p.name} (${p.sku})` })),
+    [products]
+  );
 
   if (!isOpen || !data) return null;
 
@@ -133,7 +138,7 @@ export const EditEntityModal: React.FC<EditEntityModalProps> = ({
                       <div key={idx} className="flex gap-2 items-center bg-white p-2 rounded-lg border border-slate-100">
                         <div className="flex-1">
                           <CustomSelect
-                            options={products.map((p) => ({ value: p.id, label: `${p.name} (${p.sku})` }))}
+                            options={productOptions}
                             value={item.product_id}
                             onChange={(val) => {
                               const newItems = [...formData.items];
@@ -232,7 +237,7 @@ export const EditEntityModal: React.FC<EditEntityModalProps> = ({
                       <div key={idx} className="flex gap-2 items-center bg-white p-2 rounded-lg border border-slate-100">
                         <div className="flex-1">
                           <CustomSelect
-                            options={products.map((p) => ({ value: p.id, label: `${p.name} (${p.sku})` }))}
+                            options={productOptions}
                             value={item.product_id}
                             onChange={(val) => {
                               const newItems = [...formData.items];

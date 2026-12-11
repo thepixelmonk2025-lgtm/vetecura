@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import { Truck, Package, X, CheckCircle2, Plus, Minus, Trash2, FileSpreadsheet, Users } from "lucide-react";
 import { Product, StockLedgerDetailRow, Customer } from "../types";
 import { CustomSelect } from "../CustomSelect";
@@ -29,27 +29,69 @@ export const CreateSOModal: React.FC<CreateSOModalProps> = ({
     { product_id: products.length > 0 ? products[0].id : "", ordered_qty: 1 },
   ]);
 
-  // Helper to compute available physical stock from stock ledger
-  const getProductStock = (productId: string) => {
-    const product = products.find((p) => p.id === productId);
+  const productById = useMemo(() => {
+    const map = new Map<string, Product>();
+    products.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [products]);
+
+  const stockIndex = useMemo(() => {
+    const bySku = new Map<string, number[]>();
+    const byName = new Map<string, number[]>();
+    stockLedgerItems.forEach((item, idx) => {
+      if (item.sku) {
+        const list = bySku.get(item.sku) || [];
+        list.push(idx);
+        bySku.set(item.sku, list);
+      }
+      if (item.product) {
+        const lowerName = item.product.toLowerCase();
+        const list = byName.get(lowerName) || [];
+        list.push(idx);
+        byName.set(lowerName, list);
+      }
+    });
+    return { bySku, byName };
+  }, [stockLedgerItems]);
+
+  const computeStockForProduct = useCallback((p: Product) => {
+    const skuMatches = stockIndex.bySku.get(p.sku);
+    const nameMatches = p.name ? stockIndex.byName.get(p.name.toLowerCase()) : undefined;
+    if (!skuMatches && !nameMatches) return 0;
+    if (skuMatches && !nameMatches) {
+      return skuMatches.reduce((acc, idx) => acc + (Number(stockLedgerItems[idx].qty) || 0), 0);
+    }
+    if (!skuMatches && nameMatches) {
+      return nameMatches.reduce((acc, idx) => acc + (Number(stockLedgerItems[idx].qty) || 0), 0);
+    }
+    const seen = new Set<number>();
+    let total = 0;
+    skuMatches!.forEach((idx) => {
+      seen.add(idx);
+      total += Number(stockLedgerItems[idx].qty) || 0;
+    });
+    nameMatches!.forEach((idx) => {
+      if (!seen.has(idx)) {
+        total += Number(stockLedgerItems[idx].qty) || 0;
+      }
+    });
+    return total;
+  }, [stockIndex, stockLedgerItems]);
+
+  // Helper to compute available physical stock from stock ledger in O(1)
+  const getProductStock = useCallback((productId: string) => {
+    const product = productById.get(productId);
     if (!product) return 0;
-    return stockLedgerItems
-      .filter((i) => i.sku === product.sku || (product.name && i.product.toLowerCase() === product.name.toLowerCase()))
-      .reduce((acc, i) => acc + (Number(i.qty) || 0), 0);
-  };
+    return computeStockForProduct(product);
+  }, [productById, computeStockForProduct]);
+
+  const productOptions = useMemo(() => products.map((p) => ({
+    value: p.id,
+    label: p.name,
+    sublabel: `SKU: ${p.sku} · Available Stock: ${computeStockForProduct(p)} units`,
+  })), [products, computeStockForProduct]);
 
   if (!isOpen) return null;
-
-  const productOptions = products.map((p) => {
-    const stock = stockLedgerItems
-      .filter((i) => i.sku === p.sku || (p.name && i.product.toLowerCase() === p.name.toLowerCase()))
-      .reduce((acc, i) => acc + (Number(i.qty) || 0), 0);
-    return {
-      value: p.id,
-      label: p.name,
-      sublabel: `SKU: ${p.sku} · Available Stock: ${stock} units`,
-    };
-  });
 
   const handleAddItem = () => {
     setItems([...items, { product_id: products.length > 0 ? products[0].id : "", ordered_qty: 1 }]);
@@ -69,7 +111,7 @@ export const CreateSOModal: React.FC<CreateSOModalProps> = ({
   const stockErrors: string[] = [];
   items.forEach((item, idx) => {
     if (item.product_id) {
-      const prod = products.find((p) => p.id === item.product_id);
+      const prod = productById.get(item.product_id);
       const stock = getProductStock(item.product_id);
       const requested = Number(item.ordered_qty) || 0;
       const prodName = prod ? prod.name : `Item #${idx + 1}`;

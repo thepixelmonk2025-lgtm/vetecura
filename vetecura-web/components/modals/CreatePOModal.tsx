@@ -41,6 +41,18 @@ export const CreatePOModal: React.FC<CreatePOModalProps> = ({
     }
   }, [isOpen]);
 
+  const supplierOptions = React.useMemo(() => suppliers.map((s) => ({
+    value: s.id,
+    label: s.name,
+    sublabel: s.code ? `Code: ${s.code}` : undefined,
+  })), [suppliers]);
+
+  const productOptions = React.useMemo(() => products.map((p) => ({
+    value: p.id,
+    label: p.name,
+    sublabel: `SKU: ${p.sku}`,
+  })), [products]);
+
   if (!isOpen) return null;
 
   const handleAddItem = () => {
@@ -81,18 +93,6 @@ export const CreatePOModal: React.FC<CreatePOModalProps> = ({
     onCreatePO(effectiveSupplier, payload);
     setItems([{ product_id: products.length > 0 ? products[0].id : "", ordered_qty: 100 }]);
   };
-
-  const supplierOptions = suppliers.map((s) => ({
-    value: s.id,
-    label: s.name,
-    sublabel: s.code ? `Code: ${s.code}` : undefined,
-  }));
-
-  const productOptions = products.map((p) => ({
-    value: p.id,
-    label: p.name,
-    sublabel: `SKU: ${p.sku}`,
-  }));
 
   return (
     <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 flex items-center justify-center p-4 z-50">

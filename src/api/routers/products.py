@@ -80,7 +80,7 @@ class ProductBulkResultOut(BaseModel):
 async def list_products(
     search: Optional[str] = None,
     page: int = 1,
-    limit: Optional[int] = 10000,
+    limit: Optional[int] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role([
         RoleEnum.owner, RoleEnum.warehouse_manager, RoleEnum.warehouse_staff, RoleEnum.purchase_team
@@ -92,8 +92,8 @@ async def list_products(
         query = query.where(
             Product.name.ilike(s) | Product.sku.ilike(s) | Product.manufacturer_barcode.ilike(s)
         )
-    if limit:
-        offset = (page - 1) * limit
+    if limit is not None and limit > 0:
+        offset = max(page - 1, 0) * limit
         query = query.offset(offset).limit(limit)
     result = await db.execute(query.order_by(Product.name.asc()))
     return result.scalars().all()
@@ -129,49 +129,71 @@ async def bulk_create_products(
     current_user: User = Depends(require_role([RoleEnum.warehouse_manager, RoleEnum.owner])),
 ):
     """
-    High-performance Bulk Import endpoint designed for 3,000+ SKUs.
-    Upserts products by matching SKU: updates existing products or inserts new ones.
+    High-performance Bulk Import endpoint designed for 50,000+ SKUs.
+    Queries only the SKUs present in the current batch for O(batch) lookups
+    and safely enforces column length limits to prevent single-row failures.
     """
     if not body.products:
         return ProductBulkResultOut(total_received=0, inserted=0, updated=0, skipped=0, message="No products received.")
 
-    # Fetch existing SKUs into hash map for O(1) matching
-    existing_res = await db.execute(select(Product))
-    existing_map = {p.sku.strip().lower(): p for p in existing_res.scalars().all()}
+    # Fetch only existing SKUs present in this batch (chunked by 1000 for DB parameter safety)
+    batch_skus = list({
+        item.sku.strip()[:60].lower()
+        for item in body.products
+        if item.sku and item.sku.strip()
+    })
+    existing_map: dict[str, Product] = {}
+    for i in range(0, len(batch_skus), 1000):
+        sku_slice = batch_skus[i:i + 1000]
+        existing_res = await db.execute(
+            select(Product).where(func.lower(Product.sku).in_(sku_slice))
+        )
+        for p in existing_res.scalars().all():
+            existing_map[p.sku.strip().lower()] = p
 
     inserted = 0
     updated = 0
     skipped = 0
 
     for item in body.products:
-        clean_sku = item.sku.strip() if item.sku else ""
-        clean_name = item.name.strip() if item.name else ""
+        clean_sku = item.sku.strip()[:60] if item.sku else ""
+        clean_name = item.name.strip()[:200] if item.name else ""
 
         if not clean_sku or not clean_name:
             skipped += 1
             continue
 
+        clean_category = item.category.strip()[:100] if item.category and item.category.strip() else None
+        clean_unit = item.unit.strip().lower()[:20] if item.unit and item.unit.strip() else None
+        clean_barcode = item.manufacturer_barcode.strip()[:100] if item.manufacturer_barcode and item.manufacturer_barcode.strip() else None
+
         lower_sku = clean_sku.lower()
         if lower_sku in existing_map:
             prod = existing_map[lower_sku]
             prod.name = clean_name
-            if item.category: prod.category = item.category.strip()
-            if item.unit: prod.unit = item.unit.strip().lower()
-            if item.reorder_level is not None: prod.reorder_level = int(item.reorder_level)
-            if item.manufacturer_barcode: prod.manufacturer_barcode = item.manufacturer_barcode.strip()
-            if item.unit_price is not None: prod.unit_price = float(item.unit_price)
-            if item.is_batch_tracked is not None: prod.is_batch_tracked = bool(item.is_batch_tracked)
+            if clean_category:
+                prod.category = clean_category
+            if clean_unit:
+                prod.unit = clean_unit
+            if item.reorder_level is not None:
+                prod.reorder_level = int(item.reorder_level)
+            if clean_barcode:
+                prod.manufacturer_barcode = clean_barcode
+            if item.unit_price is not None:
+                prod.unit_price = float(item.unit_price)
+            if item.is_batch_tracked is not None:
+                prod.is_batch_tracked = bool(item.is_batch_tracked)
             updated += 1
         else:
             new_prod = Product(
                 sku=clean_sku,
                 name=clean_name,
-                category=item.category.strip() if item.category else "General",
-                unit=item.unit.strip().lower() if item.unit else "unit",
+                category=clean_category or "General",
+                unit=clean_unit or "unit",
                 reorder_level=int(item.reorder_level or 0),
-                manufacturer_barcode=item.manufacturer_barcode.strip() if item.manufacturer_barcode else None,
+                manufacturer_barcode=clean_barcode,
                 unit_price=float(item.unit_price or 0.0),
-                is_batch_tracked=bool(item.is_batch_tracked if item.is_batch_tracked is not None else True)
+                is_batch_tracked=bool(item.is_batch_tracked if item.is_batch_tracked is not None else True),
             )
             db.add(new_prod)
             existing_map[lower_sku] = new_prod
