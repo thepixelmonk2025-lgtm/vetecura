@@ -68,6 +68,7 @@ services:
     container_name: vetecura_web_admin
     restart: always
     environment:
+      - BACKEND_URL=http://backend:8000
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-8688187742:AAG6aq-umUJpuQ6lS-IP3s11ENWPnWOrpy4}
       - TELEGRAM_CHAT_ID_OPERATIONS=${TELEGRAM_CHAT_ID_OPERATIONS:--1004442163700}
       - TELEGRAM_CHAT_ID_ALERTS=${TELEGRAM_CHAT_ID_ALERTS:--1004398380189}

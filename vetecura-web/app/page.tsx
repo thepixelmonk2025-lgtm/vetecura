@@ -1545,7 +1545,12 @@ export default function WebAdminDashboard() {
         entityType={bulkImportModal.entityType}
         authToken={authToken}
         onSuccess={() => {
-          if (authToken) loadCoreData(authToken);
+          const token =
+            authToken ||
+            (typeof window !== "undefined"
+              ? localStorage.getItem("vetecura_token") || sessionStorage.getItem("vetecura_token")
+              : null);
+          if (token) loadCoreData(token);
         }}
       />
 

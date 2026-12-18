@@ -8,7 +8,7 @@ interface BulkImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   entityType: "products" | "suppliers" | "customers";
-  authToken?: string;
+  authToken?: string | null;
   onSuccess: () => void;
 }
 
@@ -159,6 +159,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         const normalized: any[] = [];
         const productDedupIndex = new Map<string, number>();
         let invalid = 0;
+        let autoSkuSeq = 1;
 
         rawJson.forEach((row) => {
           const keys = Object.keys(row);
@@ -169,12 +170,24 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
           }
 
           if (entityType === "products") {
-            const sku = String(
+            let sku = String(
               rowMap["sku"] || rowMap["skumandatory"] || rowMap["itemcode"] || rowMap["productcode"] || ""
             ).trim().slice(0, 60);
             const name = String(
               rowMap["productname"] || rowMap["productnamemandatory"] || rowMap["name"] || rowMap["itemname"] || ""
             ).trim().slice(0, 200);
+
+            // Auto-generate SKU if blank but Product Name is present
+            if (!sku && name) {
+              const prefix = name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "ITEM";
+              let candidate = `VET-${prefix}-${String(autoSkuSeq).padStart(4, "0")}`;
+              while (productDedupIndex.has(candidate.toLowerCase())) {
+                autoSkuSeq++;
+                candidate = `VET-${prefix}-${String(autoSkuSeq).padStart(4, "0")}`;
+              }
+              sku = candidate.slice(0, 60);
+              autoSkuSeq++;
+            }
             const category = String(rowMap["category"] || "General").trim().slice(0, 100) || "General";
             const unit = (String(rowMap["unit"] || "unit").trim().toLowerCase().slice(0, 20)) || "unit";
             const reorder_level = parseInt(String(rowMap["reorderlevel"] || "0"), 10) || 0;
@@ -269,12 +282,19 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     reader.readAsArrayBuffer(selected);
   };
 
+  const resetAndClose = () => {
+    if (isUploading) return;
+    setFile(null);
+    setParsedRows([]);
+    setInvalidCount(0);
+    setStatusMessage(null);
+    setUploadProgress({ current: 0, total: 0 });
+    onClose();
+  };
+
   // 3. Submit Bulk Data in Chunks to prevent network / payload limits
   const handleUploadData = async () => {
     if (parsedRows.length === 0) return;
-
-    setIsUploading(true);
-    setStatusMessage(null);
 
     const token =
       authToken ||
@@ -282,8 +302,21 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         ? localStorage.getItem("vetecura_token") || sessionStorage.getItem("vetecura_token")
         : null);
 
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (!token) {
+      setStatusMessage({
+        text: "Login session expired or missing. Please log out and log in again before importing.",
+        type: "error",
+      });
+      return;
+    }
+
+    setIsUploading(true);
+    setStatusMessage(null);
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
 
     const CHUNK_SIZE = 500;
     const totalItems = parsedRows.length;
@@ -295,6 +328,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     try {
       for (let i = 0; i < totalItems; i += CHUNK_SIZE) {
         const chunk = parsedRows.slice(i, i + CHUNK_SIZE);
+        const batchNum = Math.floor(i / CHUNK_SIZE) + 1;
         setUploadProgress({ current: Math.min(i + chunk.length, totalItems), total: totalItems });
 
         const payloadKey = entityType === "products" ? "products" : entityType === "suppliers" ? "suppliers" : "customers";
@@ -306,8 +340,32 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         });
 
         if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.detail || `Server returned error (${res.status}) on batch ${i / CHUNK_SIZE + 1}`);
+          const rawText = await res.text().catch(() => "");
+          let detailMsg = "";
+          try {
+            const errData = rawText ? JSON.parse(rawText) : {};
+            if (typeof errData.detail === "string") {
+              detailMsg = errData.detail;
+            } else if (Array.isArray(errData.detail)) {
+              detailMsg = errData.detail.map((d: any) => d?.msg || JSON.stringify(d)).join("; ");
+            }
+          } catch {
+            // Non-JSON response (e.g. Next.js rewrite 500 or Nginx 502/504 HTML)
+          }
+
+          if (!detailMsg) {
+            if (res.status === 401) {
+              detailMsg = "Session expired (401). Please log out and log in again.";
+            } else if (res.status === 403) {
+              detailMsg = "Permission denied (403). Only Owner or Warehouse Manager can import.";
+            } else if (res.status === 500 || res.status === 502 || res.status === 504) {
+              detailMsg = `Backend server unreachable or error (${res.status}) on batch ${batchNum}. Check that the backend service is running.`;
+            } else {
+              detailMsg = `Server returned error (${res.status}) on batch ${batchNum}`;
+            }
+          }
+
+          throw new Error(detailMsg);
         }
 
         const data = await res.json();
@@ -316,16 +374,25 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
       }
 
       setStatusMessage({
-        text: ` Successfully imported ${totalItems.toLocaleString("en-IN")} records (${totalInserted} inserted, ${totalUpdated} updated)!`,
+        text: `Successfully imported ${totalItems.toLocaleString("en-IN")} records (${totalInserted} inserted, ${totalUpdated} updated)!`,
         type: "success",
       });
 
       onSuccess();
       setTimeout(() => {
+        setFile(null);
+        setParsedRows([]);
+        setInvalidCount(0);
+        setStatusMessage(null);
+        setUploadProgress({ current: 0, total: 0 });
         onClose();
       }, 1800);
     } catch (err: any) {
-      setStatusMessage({ text: `Upload failed: ${err.message}`, type: "error" });
+      const progressNote =
+        totalInserted + totalUpdated > 0
+          ? ` (${totalInserted} inserted, ${totalUpdated} updated before error)`
+          : "";
+      setStatusMessage({ text: `Upload failed: ${err?.message || "Network error"}${progressNote}`, type: "error" });
     } finally {
       setIsUploading(false);
     }
@@ -334,7 +401,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
-      onClick={onClose}
+      onClick={resetAndClose}
     >
       <div
         className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
@@ -352,8 +419,9 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-full transition-colors cursor-pointer"
+            onClick={resetAndClose}
+            disabled={isUploading}
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-full transition-colors cursor-pointer disabled:opacity-40"
           >
             <X className="w-5 h-5" />
           </button>
@@ -461,50 +529,54 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
             </div>
           )}
 
-          {/* Progress Bar during Upload */}
-          {isUploading && (
-            <div className="space-y-1.5 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-              <div className="flex justify-between text-xs font-bold text-slate-700">
-                <span>Importing records to database...</span>
-                <span>
-                  {uploadProgress.current.toLocaleString("en-IN")} / {uploadProgress.total.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-emerald-600 h-full transition-all duration-300"
-                  style={{
-                    width: `${uploadProgress.total ? (uploadProgress.current / uploadProgress.total) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Status Message */}
-          {statusMessage && (
-            <div
-              className={`p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 ${statusMessage.type === "success"
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                  : "bg-red-50 text-red-800 border border-red-200"
-                }`}
-            >
-              {statusMessage.type === "success" ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-              )}
-              <span>{statusMessage.text}</span>
-            </div>
-          )}
         </div>
 
+        {/* Pinned Upload Progress & Status Banner (always visible above footer) */}
+        {(isUploading || statusMessage) && (
+          <div className="px-5 py-3 border-t border-slate-100 bg-white space-y-2.5 shrink-0">
+            {isUploading && (
+              <div className="space-y-1.5 p-3 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="flex justify-between text-xs font-bold text-slate-700">
+                  <span>Importing records to database...</span>
+                  <span>
+                    {uploadProgress.current.toLocaleString("en-IN")} / {uploadProgress.total.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                  <div
+                    className="bg-emerald-600 h-full transition-all duration-300"
+                    style={{
+                      width: `${uploadProgress.total ? (uploadProgress.current / uploadProgress.total) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {statusMessage && (
+              <div
+                className={`p-3 rounded-2xl text-xs font-bold flex items-center gap-2 ${statusMessage.type === "success"
+                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    : "bg-red-50 text-red-800 border border-red-200"
+                  }`}
+              >
+                {statusMessage.type === "success" ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                )}
+                <span>{statusMessage.text}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Footer Actions */}
-        <div className="p-4 sm:p-5 border-t border-slate-100 flex justify-end items-center gap-3 bg-slate-50/70">
+        <div className="p-4 sm:p-5 border-t border-slate-100 flex justify-end items-center gap-3 bg-slate-50/70 shrink-0">
           <button
-            onClick={onClose}
+            onClick={resetAndClose}
             disabled={isUploading}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+            className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
